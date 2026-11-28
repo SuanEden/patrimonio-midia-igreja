@@ -60,8 +60,12 @@
     return {assets: initialAssets, purchases: []};
   }
   let syncTimer;
+  let syncInFlight = false;
+  let syncRequested = false;
+  let localChangeVersion = 0;
   function saveState() {
     try {
+      localChangeVersion++;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       document.querySelector(".save-state").innerHTML = "<i></i> Salvo neste dispositivo";
       clearTimeout(syncTimer);
@@ -72,138 +76,107 @@
     }
   }
   function syncToCloud() {
-    if (window.google && google.script && google.script.run) {
-      document.querySelector(".save-state").innerHTML = "<i></i> Salvando na nuvem…";
-      google.script.run
-        .withSuccessHandler(response => {
-          if (response && response.ok) {
-            syncRevision = Number(response.revision || syncRevision);
-            localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
-            document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
-          } else if (response && response.conflict) {
-            document.querySelector(".save-state").innerHTML = "<i></i> Conflito de sincronização";
-            showToast("A nuvem foi alterada em outro dispositivo. Seus dados locais foram preservados. Exporte um backup antes de reconciliar.");
-          } else {
-            document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
-            showToast("Falha ao salvar: " + (response && response.error ? response.error : "resposta inválida"));
-          }
-        })
-        .withFailureHandler(error => {
-          document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
-          showToast("Falha de conexão. Os dados locais foram preservados: " + (error && error.message ? error.message : "erro desconhecido"));
-        })
-        .saveStateForApp(state, syncRevision);
+    if (!(window.google && google.script && google.script.run)) {
+      document.querySelector(".save-state").innerHTML = "<i></i> Aplicação fora do Google Apps Script";
+      showToast("A sincronização segura só funciona na aplicação hospedada pelo Google Apps Script.");
       return;
     }
-    const callback = "midiaSave_" + Date.now();
-    document.querySelector(".save-state").innerHTML = "<i></i> Salvando no Google Sheets…";
-    window[callback] = response => {
-      delete window[callback];
-      const tag = document.getElementById(callback);
-      if (tag) tag.remove();
-      if (response && response.ok) {
-        document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
-      } else {
-        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
-        showToast("Falha ao salvar na planilha: " + (response && response.error ? response.error : "resposta inválida"));
-      }
-    };
-    const tag = document.createElement("script");
-    tag.id = callback;
-    tag.onerror = () => {
-      delete window[callback];
-      tag.remove();
-      document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
-      showToast("Não foi possível conectar ao Google Sheets. Os dados continuam neste dispositivo.");
-    };
-    tag.src = API_URL + "?action=save&data=" + encodeURIComponent(JSON.stringify(state)) + "&callback=" + callback;
-    document.head.appendChild(tag);
+    if (syncInFlight) { syncRequested = true; return; }
+    syncInFlight = true;
+    syncRequested = false;
+    const versionAtStart = localChangeVersion;
+    const snapshot = JSON.parse(JSON.stringify(state));
+    document.querySelector(".save-state").innerHTML = "<i></i> Salvando na nuvem…";
+    google.script.run
+      .withSuccessHandler(response => {
+        syncInFlight = false;
+        if (response && response.ok) {
+          syncRevision = Number(response.revision || syncRevision);
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          if (versionAtStart !== localChangeVersion || syncRequested) {
+            document.querySelector(".save-state").innerHTML = "<i></i> Há alterações pendentes…";
+            syncToCloud();
+          } else {
+            document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
+          }
+        } else if (response && response.conflict) {
+          syncRevision = Number(response.revision || syncRevision);
+          document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
+          showToast("A nuvem mudou em outro dispositivo. Seus dados locais foram preservados; exporte um backup antes de reconciliar.");
+        } else {
+          document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
+          showToast("Falha ao salvar: " + (response && response.error ? response.error : "resposta inválida"));
+        }
+      })
+      .withFailureHandler(error => {
+        syncInFlight = false;
+        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
+        showToast("Os dados locais foram preservados. Falha de conexão: " + (error && error.message ? error.message : "erro desconhecido"));
+      })
+      .saveStateForApp(snapshot, syncRevision);
   }
   function loadFromCloud() {
-    if (window.google && google.script && google.script.run) {
-      const localRaw = localStorage.getItem(STORAGE_KEY);
-      google.script.run
-        .withSuccessHandler(response => {
-          if (!response || !response.ok || !response.state) {
-            document.querySelector(".save-state").innerHTML = "<i></i> Falha ao carregar nuvem";
-            showToast("Não foi possível carregar os dados da nuvem. Os dados locais foram mantidos.");
-            return;
-          }
-          const remote = response.state;
-          const remoteRevision = Number(response.revision || 0);
-          if (!localRaw) {
-            state = remote.assets.length || remote.purchases.length ? remote : {assets:initialAssets,purchases:[]};
-            syncRevision = remoteRevision;
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
-            render();
-            if (!remote.assets.length && !remote.purchases.length) syncToCloud();
-            else document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
-            return;
-          }
-          let localState;
-          try { localState = JSON.parse(localRaw); } catch (_) { localState = null; }
-          if (!localState || !Array.isArray(localState.assets) || !Array.isArray(localState.purchases)) {
-            showToast("O armazenamento local está inválido. Exporte ou recupere um backup antes de continuar.");
-            return;
-          }
-          const same = JSON.stringify(localState) === JSON.stringify(remote);
-          if (same) {
-            state = remote;
-            syncRevision = remoteRevision;
-            localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
-            document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
-          } else if (!remote.assets.length && !remote.purchases.length) {
-            state = localState;
-            syncRevision = remoteRevision;
-            localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
-            syncToCloud();
-          } else if (localStorage.getItem(SYNC_REVISION_KEY) !== null && Number(localStorage.getItem(SYNC_REVISION_KEY)) === remoteRevision) {
-            state = localState;
-            syncRevision = remoteRevision;
-            syncToCloud();
-          } else {
-            state = localState;
-            document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
-            showToast("Há alterações diferentes entre este dispositivo e a nuvem. Nenhuma versão foi sobrescrita. Exporte um backup para iniciar a conciliação.");
-          }
-          render();
-        })
-        .withFailureHandler(error => {
-          document.querySelector(".save-state").innerHTML = "<i></i> Nuvem indisponível · dados locais";
-          showToast("Não foi possível consultar a nuvem. Seus dados locais foram mantidos.");
-        })
-        .getStateForApp();
+    if (!(window.google && google.script && google.script.run)) {
+      document.querySelector(".save-state").innerHTML = "<i></i> Aplicação fora do Google Apps Script";
+      showToast("Abra a aplicação pela URL do Google Apps Script para consultar a nuvem com segurança.");
       return;
     }
-    const callback = "midiaCloud_" + Date.now();
-    window[callback] = response => {
-      delete window[callback];
-      const tag = document.getElementById(callback);
-      if (tag) tag.remove();
-      if (!response || !response.ok || !response.state) {
-        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao carregar nuvem";
-        return;
-      }
-      const remote = response.state;
-      if (remote.assets.length || remote.purchases.length) {
-        state = remote;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const localRaw = localStorage.getItem(STORAGE_KEY);
+    google.script.run
+      .withSuccessHandler(response => {
+        if (!response || !response.ok || !response.state) {
+          document.querySelector(".save-state").innerHTML = "<i></i> Falha ao carregar nuvem";
+          showToast("Não foi possível carregar os dados da nuvem. Os dados locais foram mantidos.");
+          return;
+        }
+        const remote = response.state;
+        const remoteRevision = Number(response.revision || 0);
+        if (!localRaw) {
+          state = remote.assets.length || remote.purchases.length ? remote : {assets:initialAssets,purchases:[]};
+          syncRevision = remoteRevision;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          render();
+          if (!remote.assets.length && !remote.purchases.length) syncToCloud();
+          else document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
+          return;
+        }
+        let localState;
+        try { localState = JSON.parse(localRaw); } catch (_) { localState = null; }
+        if (!localState || !Array.isArray(localState.assets) || !Array.isArray(localState.purchases)) {
+          showToast("O armazenamento local está inválido. Exporte ou recupere um backup antes de continuar.");
+          return;
+        }
+        const same = JSON.stringify(localState) === JSON.stringify(remote);
+        const knownRevision = localStorage.getItem(SYNC_REVISION_KEY);
+        if (same) {
+          state = remote;
+          syncRevision = remoteRevision;
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
+        } else if (!remote.assets.length && !remote.purchases.length) {
+          state = localState;
+          syncRevision = remoteRevision;
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          syncToCloud();
+        } else if (knownRevision !== null && Number(knownRevision) === remoteRevision) {
+          state = localState;
+          syncRevision = remoteRevision;
+          localChangeVersion++;
+          syncToCloud();
+        } else {
+          state = localState;
+          syncRevision = remoteRevision;
+          document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
+          showToast("A nuvem possui uma revisão diferente da última sincronizada neste dispositivo. Nenhuma versão foi sobrescrita.");
+        }
         render();
-        document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
-      } else {
-        syncToCloud();
-      }
-    };
-    const tag = document.createElement("script");
-    tag.id = callback;
-    tag.onerror = () => {
-      delete window[callback];
-      tag.remove();
-      document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
-    };
-    tag.src = API_URL + "?callback=" + callback;
-    document.head.appendChild(tag);
+      })
+      .withFailureHandler(() => {
+        document.querySelector(".save-state").innerHTML = "<i></i> Nuvem indisponível · dados locais";
+        showToast("Não foi possível consultar a nuvem. Seus dados locais foram mantidos.");
+      })
+      .getStateForApp();
   }
   function showToast(message) {
     const toast = $("toast");
@@ -309,7 +282,7 @@
     $("assetModalTitle").textContent = "Editar equipamento";
     $("assetId").value = a.id; $("assetName").value = a.name; $("assetCategory").value = a.category;
     $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
-    $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
+    $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || ""; $("assetLocation").value = a.location || ""; $("assetAcquiredAt").value = a.acquiredAt || ""; $("assetSupplier").value = a.supplier || ""; $("assetPurchaseValue").value = a.purchaseValue || 0;
     openModal("assetModal");
   }
   function editPurchase(id) {
@@ -321,7 +294,7 @@
     $("purchaseStatus").value = p.status; $("purchaseUrl").value = p.url || ""; $("purchaseNotes").value = p.notes || "";
     openModal("purchaseModal");
   }
-  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; }
+  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetPurchaseValue").value = 0; $("assetModalTitle").textContent = "Adicionar equipamento"; }
   function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; }
 
   function applyTheme(theme) {
@@ -352,7 +325,9 @@
   $("assetForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("assetId").value;
-    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim()};
+    const previous = id ? state.assets.find(a=>a.id===id) : null;
+    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),location:$("assetLocation").value.trim(),acquiredAt:$("assetAcquiredAt").value,supplier:$("assetSupplier").value.trim(),purchaseValue:Math.max(0,Number($("assetPurchaseValue").value)||0)};
+    if (previous) record.history = previous.history || [];
     if (!record.name || !record.category) return;
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
@@ -501,15 +476,44 @@
     link.href = url; link.download = "backup-patrimonio-midia-" + new Date().toISOString().slice(0,10) + ".json"; link.click(); URL.revokeObjectURL(url);
     showToast("Backup exportado.");
   });
+  function validateImportedState(data) {
+    if (!data || !Array.isArray(data.assets) || !Array.isArray(data.purchases)) throw new Error("O arquivo precisa conter as listas de equipamentos e compras.");
+    const checkList = (items, kind) => {
+      const ids = new Set();
+      items.forEach((item,index) => {
+        if (!item || typeof item !== "object" || !String(item.id || "").trim() || !String(item.name || "").trim()) throw new Error("Registro " + (index+1) + " de " + kind + " sem ID ou nome.");
+        const id = String(item.id).trim();
+        if (ids.has(id)) throw new Error("ID duplicado em " + kind + ": " + id);
+        ids.add(id);
+        if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) throw new Error("Quantidade inválida em " + item.name + ".");
+        if (kind === "equipamentos") {
+          if (!String(item.category || "").trim()) throw new Error("Categoria ausente em " + item.name + ".");
+          if (item.purchaseValue !== undefined && (!Number.isFinite(Number(item.purchaseValue)) || Number(item.purchaseValue) < 0)) throw new Error("Valor de aquisição inválido em " + item.name + ".");
+        } else if (!Number.isFinite(Number(item.value)) || Number(item.value) < 0) throw new Error("Valor inválido em " + item.name + ".");
+        if (item.url && !safeUrl(item.url)) throw new Error("Link inválido em " + item.name + ".");
+      });
+    };
+    checkList(data.assets,"equipamentos");
+    checkList(data.purchases,"compras");
+    return {
+      assets:data.assets.map(a=>({...a,location:String(a.location||""),acquiredAt:String(a.acquiredAt||""),supplier:String(a.supplier||""),purchaseValue:Number(a.purchaseValue)||0})),
+      purchases:data.purchases.map(p=>({...p}))
+    };
+  }
   $("importFile").addEventListener("change",async e => {
     const file = e.target.files[0]; if (!file) return;
     try {
-      const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.assets) || !Array.isArray(data.purchases)) throw new Error("Formato inválido");
-      if (!confirm("Importar este backup substituirá os dados atuais deste navegador. Deseja continuar?")) return;
-      state = {assets:data.assets,purchases:data.purchases}; saveState(); render(); showToast("Backup importado com sucesso.");
-    } catch(error) { showToast("Arquivo inválido. Selecione um backup exportado por este sistema."); }
-    finally { e.target.value = ""; }
+      const imported = validateImportedState(JSON.parse(await file.text()));
+      const currentTypes = state.assets.length + state.purchases.length;
+      const importedTypes = imported.assets.length + imported.purchases.length;
+      const message = "Prévia do backup\\n\\nEquipamentos: " + imported.assets.length + "\\nCompras: " + imported.purchases.length + "\\nRegistros atuais: " + currentTypes + "\\nRegistros no backup: " + importedTypes + "\\n\\nA importação substituirá os dados locais e tentará sincronizar a revisão atual. Continue?";
+      if (!confirm(message)) return;
+      state = imported;
+      saveState(); render();
+      showToast("Backup validado e importado. A sincronização será iniciada.");
+    } catch(error) {
+      showToast("Backup rejeitado: " + (error.message || "formato inválido"));
+    } finally { e.target.value = ""; }
   });
 
   function exitPresentation() {
