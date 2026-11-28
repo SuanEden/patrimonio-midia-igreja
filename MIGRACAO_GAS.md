@@ -116,3 +116,10 @@ A validação automatizada precisa ser executada após este commit. Homologaçã
 - A persistência individual usa aba separada "Unidades patrimoniais"; a aba Patrimônios recebe apenas a coluna Controle. Os registros legados são interpretados como agrupados por padrão.
 - Os 21 tipos e 34 unidades iniciais permanecem agrupados até classificação consciente pela equipe.
 - Nenhum número patrimonial, serial, localização ou valor individual é inventado.
+
+### Regras de integridade e identificação por unidade
+- Cada unidade possui ID interno único; números patrimoniais preenchidos não podem se repetir entre unidades.
+- O QR Code do tipo abre a ficha geral; QR Codes individuais abrem a unidade correspondente.
+- Busca do inventário considera também etiqueta, patrimônio, série e localização individual.
+- A quantidade de um item individual é derivada do número de fichas; a edição rápida da tabela não altera esse total.
+- Ao reduzir unidades ou voltar ao agrupado, a interface pede confirmação e informa que os dados removidos do inventário ativo permanecem no histórico.
