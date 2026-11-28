@@ -5,24 +5,36 @@ const SHEETS={
  purchases:{name:'Compras',headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']}
 };
 function doGet(e){
- const cb=e&&e.parameter&&e.parameter.callback;
- const payload=JSON.stringify({ok:true,state:readState_()});
+ const p=e&&e.parameter||{},cb=p.callback;
+ let result;
+ try{
+  if(p.action==='save'){
+   const data=JSON.parse(decodeURIComponent(p.data||''));
+   saveState_(data);
+   result={ok:true,savedAt:new Date().toISOString()};
+  }else result={ok:true,state:readState_()};
+ }catch(err){result={ok:false,error:String(err.message||err)};}
+ const payload=JSON.stringify(result);
  if(cb&&/^[A-Za-z_$][0-9A-Za-z_$.]*$/.test(cb))return ContentService.createTextOutput(cb+'('+payload+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
  return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
+}
+function saveState_(data){
+ if(!Array.isArray(data.assets)||!Array.isArray(data.purchases))throw new Error('Estrutura inválida.');
+ const lock=LockService.getScriptLock();lock.waitLock(20000);
+ try{
+  const ss=getSpreadsheet_();
+  writeSheet_(ss,SHEETS.assets,data.assets.map(a=>[a.id||'',a.name||'',a.category||'',Number(a.quantity)||1,a.patrimony||'',a.condition||'Não informado',a.url||'',a.notes||'']));
+  writeSheet_(ss,SHEETS.purchases,data.purchases.map(p=>[p.id||'',p.name||'',p.priority||'Média',Number(p.quantity)||1,Number(p.value)||0,p.status||'Pendente',p.url||'',p.notes||'']));
+ }finally{lock.releaseLock();}
 }
 function doPost(e){
  try{
   const raw=e&&e.postData&&e.postData.contents;if(!raw)throw new Error('Corpo vazio.');
-  const data=JSON.parse(raw);if(!Array.isArray(data.assets)||!Array.isArray(data.purchases))throw new Error('Estrutura inválida.');
-  const lock=LockService.getScriptLock();lock.waitLock(20000);
-  try{
-   const ss=getSpreadsheet_();
-   writeSheet_(ss,SHEETS.assets,data.assets.map(a=>[a.id||'',a.name||'',a.category||'',Number(a.quantity)||1,a.patrimony||'',a.condition||'Não informado',a.url||'',a.notes||'']));
-   writeSheet_(ss,SHEETS.purchases,data.purchases.map(p=>[p.id||'',p.name||'',p.priority||'Média',Number(p.quantity)||1,Number(p.value)||0,p.status||'Pendente',p.url||'',p.notes||'']));
-  }finally{lock.releaseLock();}
+  saveState_(JSON.parse(raw));
   return jsonOutput_({ok:true,savedAt:new Date().toISOString()});
  }catch(err){return jsonOutput_({ok:false,error:String(err.message||err)});}
 }
+
 function readState_(){
  const ss=getSpreadsheet_();
  return {
