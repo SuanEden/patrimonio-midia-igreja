@@ -58,11 +58,12 @@
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.assets) && Array.isArray(parsed.purchases)) {
           parsed.assets.forEach(a=>{a.trackingMode=a.trackingMode||"grouped";a.units=Array.isArray(a.units)?a.units:[];});
+          parsed.movements=Array.isArray(parsed.movements)?parsed.movements:[];
           return parsed;
         }
       }
     } catch (error) { console.warn("Não foi possível ler os dados locais.", error); }
-    return {assets: initialAssets, purchases: []};
+    return {assets: initialAssets, purchases: [], movements: []};
   }
   let syncTimer;
   let syncInFlight = false;
@@ -141,6 +142,8 @@
           return;
         }
         const remote = response.state;
+        remote.movements=Array.isArray(remote.movements)?remote.movements:[];
+        remote.assets.forEach(a=>{a.trackingMode=a.trackingMode||"grouped";a.units=Array.isArray(a.units)?a.units:[];});
         const remoteRevision = Number(response.revision || 0);
         if (!localRaw) {
           state = remote.assets.length || remote.purchases.length ? remote : {assets:initialAssets,purchases:[]};
@@ -300,7 +303,7 @@
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade" ${a.trackingMode==="individual"?'disabled title="A quantidade é definida pelas unidades individuais"':""}></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
-        <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code"><i data-lucide="qr-code"></i></button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button></div></td>
+        <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code"><i data-lucide="qr-code"></i></button><button class="icon-button" data-move-asset="${escapeHTML(a.id)}" title="Registrar movimentação" aria-label="Registrar movimentação"><i data-lucide="map-pin"></i></button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
   }
@@ -378,7 +381,7 @@
     renderIcons();
   }
   function renderIcons() { if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons(); }
-  function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); renderIcons(); }
+  function render() { renderInventory(); renderPurchases(); renderOverview(); renderMovements(); $("footerYear").textContent = new Date().getFullYear(); renderIcons(); }
   let lastAssetLink = "";
   function assetShareUrl(id,unitId) {
     const url = new URL(window.location.href);
@@ -400,13 +403,38 @@
     }
     const unitRows=!selectedUnit&&asset.trackingMode==="individual"?(asset.units||[]).map(u=>{
       const unitUrl=assetShareUrl(id,u.id),qr="https://quickchart.io/qr?size=110&margin=1&text="+encodeURIComponent(unitUrl);
-      return '<article class="asset-unit-card"><strong>Unidade '+escapeHTML(u.label)+'</strong><span>Patrimônio: '+escapeHTML(u.patrimony||"Não informado")+'</span><span>Série: '+escapeHTML(u.serialNumber||"Não informada")+'</span><span>Conservação: '+escapeHTML(u.condition||"Não informado")+'</span><span>Local: '+escapeHTML(u.location||"Não informada")+'</span><span>Valor: '+money(u.purchaseValue||0)+'</span><img class="unit-qr" src="'+qr+'" alt="QR Code da unidade '+escapeHTML(u.label)+'"><button class="secondary-button unit-link-copy" type="button" data-copy-unit-link="'+escapeHTML(u.id)+'">Copiar link desta unidade</button></article>';
+      return '<article class="asset-unit-card"><strong>Unidade '+escapeHTML(u.label)+'</strong><span>Patrimônio: '+escapeHTML(u.patrimony||"Não informado")+'</span><span>Série: '+escapeHTML(u.serialNumber||"Não informada")+'</span><span>Conservação: '+escapeHTML(u.condition||"Não informado")+'</span><span>Local: '+escapeHTML(u.location||"Não informada")+'</span><span>Valor: '+money(u.purchaseValue||0)+'</span><img class="unit-qr" src="'+qr+'" alt="QR Code da unidade '+escapeHTML(u.label)+'"><button class="secondary-button unit-link-copy" type="button" data-copy-unit-link="'+escapeHTML(u.id)+'">Copiar link desta unidade</button><button class="secondary-button unit-link-copy" type="button" data-asset-id="'+escapeHTML(id)+'" data-move-unit="'+escapeHTML(u.id)+'">Movimentar unidade</button></article>';
     }).join(""):"";
     $("assetCardContent").innerHTML=fields.map(([label,value])=>'<div class="asset-card-field"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+(unitRows?'<div class="asset-unit-list"><h3>Unidades rastreadas</h3>'+unitRows+'</div>':"");
     $("assetQrImage").src="https://quickchart.io/qr?size=220&margin=1&text="+encodeURIComponent(lastAssetLink);
     openModal("assetCardModal");
   }
-    function openHistory() {
+    function renderMovements() {
+    const movements=(state.movements||[]).slice().sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).slice(0,50);
+    $("movementCount").textContent=(state.movements||[]).length+" registro(s)";
+    $("movementHistoryList").innerHTML=movements.length?movements.map(m=>'<article class="movement-row"><div class="movement-main"><strong>'+escapeHTML(m.equipmentName)+'</strong><small>'+escapeHTML(m.effectiveDate)+' · '+Number(m.quantity)+' un. · '+escapeHTML(m.targetType==="unit"?"Unidade individual":"Lote agrupado")+'</small><div class="movement-route"><span>'+escapeHTML(m.fromLocation)+'</span><b>→</b><span>'+escapeHTML(m.toLocation)+'</span></div><small>Responsável: '+escapeHTML(m.responsible)+' · Registrado por: '+escapeHTML(m.loggedBy||"Não identificado")+'</small>'+(m.notes?'<small>'+escapeHTML(m.notes)+'</small>':'')+'</div></article>').join(""):'<div class="empty-hint">Nenhuma movimentação registrada até agora.</div>';
+  }
+  function movementTargetChanged() {
+    const asset=state.assets.find(a=>a.id===$("movementAssetId").value);if(!asset)return;
+    const individual=asset.trackingMode==="individual";
+    $("movementUnitField").classList.toggle("hidden",!individual);
+    $("movementQuantityInfo").textContent=individual?"Será movimentada uma unidade específica.":"Será movimentado o lote completo: "+asset.quantity+" unidade(s).";
+    const units=asset.units||[];
+    $("movementUnitId").innerHTML=units.map(u=>'<option value="'+escapeHTML(u.id)+'">'+escapeHTML(u.label)+' · '+escapeHTML(u.patrimony||u.serialNumber||"Sem identificação")+'</option>').join("");
+    const unit=individual?units.find(u=>u.id===$("movementUnitId").value)||units[0]:null;
+    $("movementOrigin").value=unit?unit.location||"":asset.location||"";
+    if(individual&&units.length)$("movementUnitId").value=unit.id;
+  }
+  function openMovementForm(assetId,unitId) {
+    const asset=state.assets.find(a=>a.id===assetId);if(!asset)return;
+    $("movementForm").reset();$("movementId").value=uid();$("movementAssetId").value=asset.id;$("movementAssetName").textContent=asset.name;
+    $("movementDate").value=new Date().toLocaleDateString("sv-SE");
+    $("movementUnitId").innerHTML=(asset.units||[]).map(u=>'<option value="'+escapeHTML(u.id)+'">'+escapeHTML(u.label)+' · '+escapeHTML(u.patrimony||u.serialNumber||"Sem identificação")+'</option>').join("");
+    if(unitId)$("movementUnitId").value=unitId;
+    movementTargetChanged();$("movementDestination").value="";$("movementResponsible").value="";$("movementNotes").value="";
+    openModal("movementModal");
+  }
+  function openHistory() {
     $("historyList").textContent = "Carregando histórico…";
     openModal("historyModal");
     if (!(window.google && google.script && google.script.run)) { $("historyList").textContent = "Histórico disponível somente na aplicação hospedada."; return; }
@@ -436,6 +464,8 @@
     const purchaseAnchor=purchases.querySelector(".toolbar");
     const historyAnchor=overview.querySelector(".section-title");
     if(assetAnchor){inventory.insertBefore($("assetModal"),assetAnchor);inventory.insertBefore($("assetCardModal"),assetAnchor);}
+    const movementPanel=inventory.querySelector(".movement-history-panel");
+    if(movementPanel)inventory.insertBefore($("movementModal"),movementPanel);
     if(purchaseAnchor)purchases.insertBefore($("purchaseModal"),purchaseAnchor);
     if(historyAnchor)overview.insertBefore($("historyModal"),historyAnchor);
   }
@@ -544,6 +574,8 @@
     catch (_) { showToast("Não foi possível copiar automaticamente. Abra o QR Code pelo celular."); }
   });
   $("assetCardContent").addEventListener("click",async e=>{
+    const move=e.target.closest("[data-move-unit]");
+    if(move){openMovementForm(move.dataset.assetId,move.dataset.moveUnit);return;}
     const button=e.target.closest("[data-copy-unit-link]");if(!button)return;
     const unitId=button.dataset.copyUnitLink,asset=state.assets.find(a=>(a.units||[]).some(u=>u.id===unitId));if(!asset)return;
     try{await navigator.clipboard.writeText(assetShareUrl(asset.id,unitId));showToast("Link da unidade copiado.");}
@@ -580,6 +612,23 @@
   $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
   $("mobileMenu").addEventListener("click",() => $("sidebar").classList.toggle("open"));
   $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
+  $("movementAssetId").addEventListener("change",movementTargetChanged);
+  $("movementUnitId").addEventListener("change",movementTargetChanged);
+  $("movementForm").addEventListener("submit",e=>{
+    e.preventDefault();
+    const asset=state.assets.find(a=>a.id===$("movementAssetId").value);if(!asset)return;
+    const individual=asset.trackingMode==="individual";
+    const unit=individual?(asset.units||[]).find(u=>u.id===$("movementUnitId").value):null;
+    if(individual&&!unit){showToast("Selecione uma unidade válida.");return;}
+    const origin=String(unit?unit.location||"":asset.location||"").trim();
+    const destination=$("movementDestination").value.trim();
+    if(!origin){showToast("Informe primeiro a localização atual do equipamento no cadastro.");return;}
+    if(!destination||destination===origin){showToast("O destino deve ser diferente da origem.");return;}
+    if(individual)unit.location=destination;else asset.location=destination;
+    state.movements=Array.isArray(state.movements)?state.movements:[];
+    state.movements.push({id:$("movementId").value,targetType:individual?"unit":"asset",assetId:asset.id,unitId:unit?unit.id:"",equipmentName:asset.name,quantity:individual?1:Number(asset.quantity),fromLocation:origin,toLocation:destination,effectiveDate:$("movementDate").value,responsible:$("movementResponsible").value.trim(),notes:$("movementNotes").value.trim(),createdAt:"",loggedBy:""});
+    saveState();render();closeModal("movementModal");showToast("Movimentação registrada e enviada para sincronização.");
+  });
   $("assetTrackingMode").addEventListener("change",e=>{
     if(e.target.value==="grouped"&&unitDrafts.length&&!confirm("Este item possui "+unitDrafts.length+" ficha(s) individual(is). Ao voltar para o controle agrupado, elas sairão do inventário ativo, mas continuarão disponíveis no histórico de versões. Deseja continuar?")){
       e.target.value="individual";return;
@@ -728,7 +777,9 @@
   $("inventoryBody").addEventListener("click",e => {
     const edit = e.target.closest("[data-edit-asset]");
     const del = e.target.closest("[data-delete-asset]");
+    const move = e.target.closest("[data-move-asset]");
     if (edit) editAsset(edit.dataset.editAsset);
+    if (move) openMovementForm(move.dataset.moveAsset);
     if (del) {
       const asset = state.assets.find(a => a.id === del.dataset.deleteAsset);
       if (asset && confirm('Excluir "' + asset.name + '" do inventário?')) {
@@ -782,8 +833,9 @@
     checkList(data.assets,"equipamentos");
     checkList(data.purchases,"compras");
     return {
-      assets:data.assets.map(a=>({...a,location:String(a.location||""),acquiredAt:String(a.acquiredAt||""),supplier:String(a.supplier||""),purchaseValue:Number(a.purchaseValue)||0})),
-      purchases:data.purchases.map(p=>({...p}))
+      assets:data.assets.map(a=>({...a,trackingMode:a.trackingMode||"grouped",units:Array.isArray(a.units)?a.units:[],location:String(a.location||""),acquiredAt:String(a.acquiredAt||""),supplier:String(a.supplier||""),purchaseValue:Number(a.purchaseValue)||0})),
+      purchases:data.purchases.map(p=>({...p})),
+      movements:Array.isArray(data.movements)?data.movements:[]
     };
   }
   $("importFile").addEventListener("change",async e => {
