@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     <?!= include('Styles'); ?>
   </style>
@@ -21,27 +22,27 @@
       </div>
       <div class="side-label">GESTÃO</div>
       <nav class="nav">
-        <button class="nav-link active" data-view="overview"><span class="nav-icon">◫</span> Visão geral</button>
-        <button class="nav-link" data-view="inventory"><span class="nav-icon">▤</span> Inventário <span class="nav-count" id="inventoryNavCount">0</span></button>
-        <button class="nav-link" data-view="purchases"><span class="nav-icon">＋</span> Plano de compras <span class="nav-count" id="purchaseNavCount">0</span></button>
+        <button class="nav-link active" data-view="overview"><span class="nav-icon"><i data-lucide="layout-dashboard"></i></span> Visão geral</button>
+        <button class="nav-link" data-view="inventory"><span class="nav-icon"><i data-lucide="package"></i></span> Inventário <span class="nav-count" id="inventoryNavCount">0</span></button>
+        <button class="nav-link" data-view="purchases"><span class="nav-icon"><i data-lucide="shopping-cart"></i></span> Plano de compras <span class="nav-count" id="purchaseNavCount">0</span></button>
       </nav>
       <div class="sidebar-bottom">
         <div class="side-note"><span class="status-dot"></span><div><strong>Dados neste dispositivo</strong><small>Salvamento automático ativo</small></div></div>
-        <button class="nav-link" id="backupButton"><span class="nav-icon">⇩</span> Exportar backup</button>
-        <label class="nav-link import-label"><span class="nav-icon">⇧</span> Importar backup<input type="file" id="importFile" accept="application/json"></label>
+        <button class="nav-link" id="backupButton"><span class="nav-icon"><i data-lucide="download"></i></span> Exportar backup</button>
+        <label class="nav-link import-label"><span class="nav-icon"><i data-lucide="upload"></i></span> Importar backup<input type="file" id="importFile" accept="application/json"></label>
       </div>
       <div class="sidebar-footer">CONTROLE INTERNO · MÍDIA</div>
     </aside>
 
     <main class="main">
       <header class="topbar">
-        <button class="mobile-menu" id="mobileMenu" aria-label="Abrir menu">☰</button>
+        <button class="mobile-menu" id="mobileMenu" aria-label="Abrir menu"><i data-lucide="menu"></i></button>
         <div class="breadcrumb">Mídia <span>/</span> <strong id="breadcrumbCurrent">Visão geral</strong></div>
         <div class="top-actions">
           <button class="theme-button" id="historyButton" type="button" title="Histórico de versões">◷ <span>Histórico</span></button>
           <span class="save-state"><i></i> Salvo neste dispositivo</span>
-          <button class="theme-button" id="themeToggle" type="button" aria-label="Ativar tema escuro" title="Tema escuro">◐ <span>Tema escuro</span></button>
-          <button class="presentation-button" id="presentationButton"><span>▣</span> Modo apresentação</button>
+          <button class="theme-button" id="themeToggle" type="button" aria-label="Ativar tema escuro" title="Tema escuro"><i data-lucide="moon"></i> <span>Tema escuro</span></button>
+          <button class="presentation-button" id="presentationButton"><i data-lucide="presentation"></i> Modo apresentação</button>
         </div>
       </header>
 
