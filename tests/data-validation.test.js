@@ -61,3 +61,18 @@ test("rejeita valor unitário de compra negativo",()=>{
   const data=validState(); data.purchases[0].value=-0.01;
   assert.throws(()=>context.validateState_(data),/Quantidade ou valor inválido/);
 });
+
+test("rejeita equipamento sem categoria",()=>{
+  const data=validState(); data.assets[0].category="";
+  assert.throws(()=>context.validateState_(data),/Categoria ausente/);
+});
+
+test("rejeita prioridade de compra desconhecida",()=>{
+  const data=validState(); data.purchases[0].priority="Urgente";
+  assert.throws(()=>context.validateState_(data),/Prioridade inválida/);
+});
+
+test("rejeita situação de compra desconhecida",()=>{
+  const data=validState(); data.purchases[0].status="Em aberto";
+  assert.throws(()=>context.validateState_(data),/Situação inválida/);
+});
