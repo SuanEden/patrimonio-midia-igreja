@@ -68,7 +68,8 @@ Não editar ou apagar os backups.
 - Ficha individual com QR Code que abre o registro na aplicação.
 - Exportação CSV compatível com Excel.
 - Relatório imprimível, que pode ser salvo como PDF pelo navegador.
-- Histórico de versões com restauração controlada.
+- Histórico de versões com data, autoria quando disponibilizada pelo Google Apps Script e restauração controlada.
+- Ordenação da tabela e seleção múltipla para exportar somente os equipamentos marcados.
 
 ## Limites e pendências de homologação
 
