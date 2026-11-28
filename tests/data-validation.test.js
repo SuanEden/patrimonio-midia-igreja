@@ -91,3 +91,10 @@ test("dashboard apresenta equipamentos danificados e em manutenção",()=>{
   for (const token of ["attentionCount","attentionList","Danificado","Em manutenção"]) assert.ok(client.includes(token),token);
   assert.ok(html.includes("attentionPanel") || html.includes('id="attentionList"'));
 });
+
+test("cadastros, histórico e fichas funcionam como painéis integrados, sem pop-ups",()=>{
+  assert.ok(client.includes("mountInlinePanels"));
+  assert.ok(client.includes('inventory.insertBefore($("assetModal")'));
+  assert.ok(client.includes('purchases.insertBefore($("purchaseModal")'));
+  assert.ok(client.includes('overview.insertBefore($("historyModal")'));
+});
