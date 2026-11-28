@@ -16,6 +16,8 @@ jobs:
           node-version: 22
       - name: Check Apps Script backend syntax
         run: node --check apps-script/Code.js
+      - name: Run data integrity tests
+        run: node --test tests/*.test.js
       - name: Check embedded client syntax and HTML Service includes
         run: |
           node - <<'NODE'
@@ -30,9 +32,13 @@ jobs:
             if (!html.includes(token)) throw new Error('Include ausente: ' + token);
           }
           const backend = fs.readFileSync('apps-script/Code.js','utf8');
-          for (const token of ['saveStateForApp','getStateForApp','REVISION_KEY','conflict:true']) {
+          for (const token of ['saveStateForApp','getStateForApp','REVISION_KEY','conflict:true','restoreHistoryForApp','appendSnapshot_(currentRevision']) {
             if (!backend.includes(token)) throw new Error('Proteção ausente: ' + token);
           }
           if (backend.includes('sh.clearContents()')) throw new Error('clearContents não deve ser usado');
+          for (const token of ['assetLocation','historyModal','categoryChart','assetCardModal']) {
+            if (!html.includes(token)) throw new Error('Recurso de interface ausente: ' + token);
+          }
+          if (!client.includes('validateImportedState') || !client.includes('syncInFlight')) throw new Error('Validação de backup ou fila de sincronização ausente');
           console.log('HTML Service e controles de revisão verificados.');
           NODE
