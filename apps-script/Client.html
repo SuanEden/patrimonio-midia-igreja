@@ -613,9 +613,14 @@
         if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) throw new Error("Quantidade inválida em " + item.name + ".");
         if (kind === "equipamentos") {
           if (!String(item.category || "").trim()) throw new Error("Categoria ausente em " + item.name + ".");
+          if (item.condition && !["Bom","Regular","Danificado","Em manutenção","Não informado"].includes(item.condition)) throw new Error("Conservação inválida em " + item.name + ".");
           if (item.purchaseValue !== undefined && (!Number.isFinite(Number(item.purchaseValue)) || Number(item.purchaseValue) < 0)) throw new Error("Valor de aquisição inválido em " + item.name + ".");
           if (item.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(item.acquiredAt))) throw new Error("Data de aquisição inválida em " + item.name + ".");
-        } else if (!Number.isFinite(Number(item.value)) || Number(item.value) < 0) throw new Error("Valor inválido em " + item.name + ".");
+        } else {
+          if (!["Alta","Média","Baixa"].includes(item.priority)) throw new Error("Prioridade inválida em " + item.name + ".");
+          if (!["Pendente","Comprado"].includes(item.status)) throw new Error("Situação inválida em " + item.name + ".");
+          if (!Number.isFinite(Number(item.value)) || Number(item.value) < 0) throw new Error("Valor inválido em " + item.name + ".");
+        }
         if (item.url && !safeUrl(item.url)) throw new Error("Link inválido em " + item.name + ".");
       });
     };
@@ -659,6 +664,5 @@
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
   render();
   loadFromCloud();
-  setTimeout(openHashAsset,0);
 })();
 </script>
