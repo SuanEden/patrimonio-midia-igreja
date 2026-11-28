@@ -63,6 +63,7 @@
   let syncInFlight = false;
   let syncRequested = false;
   let localChangeVersion = 0;
+  let pendingConflict = null;
   function saveState() {
     try {
       localChangeVersion++;
@@ -91,6 +92,7 @@
       .withSuccessHandler(response => {
         syncInFlight = false;
         if (response && response.ok) {
+          clearSyncConflict();
           syncRevision = Number(response.revision || syncRevision);
           localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
           if (versionAtStart !== localChangeVersion || syncRequested) {
@@ -101,7 +103,8 @@
           }
         } else if (response && response.conflict) {
           document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
-          showToast("A nuvem mudou em outro dispositivo. Seus dados locais foram preservados; exporte um backup antes de reconciliar.");
+          setSyncConflict(state,response.state,Number(response.revision || syncRevision));
+          showToast("Conflito detectado. As duas versões foram preservadas; escolha como resolver no painel acima.");
         } else {
           document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
           showToast("Falha ao salvar: " + (response && response.error ? response.error : "resposta inválida"));
@@ -150,6 +153,7 @@
         const same = JSON.stringify(localState) === JSON.stringify(remote);
         const knownRevision = localStorage.getItem(SYNC_REVISION_KEY);
         if (same) {
+          clearSyncConflict();
           state = remote;
           syncRevision = remoteRevision;
           localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
@@ -167,7 +171,8 @@
         } else {
           state = localState;
           document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
-          showToast("A nuvem possui uma revisão diferente da última sincronizada neste dispositivo. Nenhuma versão foi sobrescrita.");
+          setSyncConflict(localState,remote,remoteRevision);
+          showToast("A nuvem possui uma revisão diferente. Nenhuma versão foi sobrescrita; resolva pelo painel de sincronização.");
         }
         render();
         openHashAsset();
@@ -184,6 +189,57 @@
     toast.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+  function downloadStateBackup(snapshot, label) {
+    const payload = {app:"Patrimônio da Mídia",version:APP_VERSION,exportedAt:new Date().toISOString(),source:label,...JSON.parse(JSON.stringify(snapshot))};
+    const blob = new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "backup-patrimonio-midia-" + label + "-" + new Date().toISOString().slice(0,10) + ".json";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function setSyncConflict(localState, remoteState, remoteRevision) {
+    pendingConflict = {
+      local:JSON.parse(JSON.stringify(localState || state)),
+      remote:JSON.parse(JSON.stringify(remoteState || {assets:[],purchases:[]})),
+      revision:Number(remoteRevision || 0)
+    };
+    $("syncConflictMessage").textContent =
+      "Este dispositivo tem " + pendingConflict.local.assets.length + " tipos e " + pendingConflict.local.purchases.length +
+      " compras; a nuvem tem " + pendingConflict.remote.assets.length + " tipos e " + pendingConflict.remote.purchases.length +
+      " compras (revisão " + pendingConflict.revision + "). Faça os backups antes de escolher qual versão ficará ativa.";
+    $("syncConflictBanner").hidden=false;
+    renderIcons();
+  }
+  function clearSyncConflict() {
+    pendingConflict=null;
+    const banner=$("syncConflictBanner");
+    if(banner)banner.hidden=true;
+  }
+  function resolveSyncConflict(choice) {
+    if(!pendingConflict)return;
+    if(choice==="local") {
+      downloadStateBackup(pendingConflict.remote,"nuvem-antes-da-substituicao");
+      syncRevision=pendingConflict.revision;
+      localStorage.setItem(SYNC_REVISION_KEY,String(syncRevision));
+      localChangeVersion++;
+      document.querySelector(".save-state").innerHTML="<i></i> Enviando versão local após backup da nuvem…";
+      syncToCloud();
+      return;
+    }
+    if(choice==="remote") {
+      downloadStateBackup(state,"local-antes-da-substituicao");
+      state=JSON.parse(JSON.stringify(pendingConflict.remote));
+      syncRevision=pendingConflict.revision;
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+      localStorage.setItem(SYNC_REVISION_KEY,String(syncRevision));
+      clearSyncConflict();
+      render();
+      document.querySelector(".save-state").innerHTML="<i></i> Versão da nuvem aplicada · revisão "+syncRevision;
+      showToast("Versão da nuvem aplicada. Um backup da versão local foi baixado.");
+    }
   }
   function categoryOptions() {
     const categories = [...new Set(state.assets.map(a => a.category).filter(Boolean))].sort();
@@ -302,6 +358,12 @@
       label:priority,value:state.purchases.filter(p=>p.priority===priority && p.status!=="Comprado").reduce((sum,p)=>sum+Number(p.quantity||0)*Number(p.value||0),0)
     }));
     renderBarChart("priorityChart",priorities,value=>money(value));
+    const attention=assets.filter(a=>["Danificado","Em manutenção"].includes(a.condition));
+    $("attentionCount").textContent=attention.length+" "+(attention.length===1?"tipo":"tipos");
+    $("attentionList").innerHTML=attention.length?attention.map(a=>
+      '<article class="attention-row"><span class="attention-status '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'"><i data-lucide="'+(a.condition==="Danificado"?"alert-triangle":"wrench")+'"></i></span><div class="attention-details"><strong>'+escapeHTML(a.name)+'</strong><small>'+Number(a.quantity)+' unidade(s) · '+escapeHTML(a.location||"Localização não informada")+'</small></div><span class="attention-badge '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'">'+escapeHTML(a.condition)+'</span></article>'
+    ).join(""):'<div class="attention-empty"><i data-lucide="check-circle-2"></i><span>Nenhum equipamento danificado ou em manutenção.</span></div>';
+    renderIcons();
   }
   function renderIcons() { if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons(); }
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); renderIcons(); }
@@ -393,6 +455,13 @@
   });
   $("appVersion").textContent = "VERSÃO " + APP_VERSION;
   $("historyButton").addEventListener("click",openHistory);
+  $("downloadLocalConflict").addEventListener("click",()=>{if(pendingConflict)downloadStateBackup(state,"local-conflito");});
+  $("downloadRemoteConflict").addEventListener("click",()=>{if(pendingConflict)downloadStateBackup(pendingConflict.remote,"nuvem-conflito");});
+  $("keepLocalConflict").addEventListener("click",()=>resolveSyncConflict("local"));
+  $("useRemoteConflict").addEventListener("click",()=>{
+    if(!pendingConflict)return;
+    if(confirm("A versão local será substituída pela versão da nuvem. Um backup local será baixado antes. Deseja continuar?"))resolveSyncConflict("remote");
+  });
   $("exportCsvButton").addEventListener("click",()=>exportInventoryCsv());
   $("exportSelectedButton").addEventListener("click",()=>exportInventoryCsv(state.assets.filter(a=>selectedAssetIds.has(a.id)),false));
   $("selectAllAssets").addEventListener("change",e=>{
