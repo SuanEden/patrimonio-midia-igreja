@@ -75,3 +75,7 @@ Versão de interface: **1.3.0**.
 - Formulários de cadastro, ficha QR e histórico agora aparecem integrados às próprias páginas, sem bloquear a navegação com janelas sobrepostas.
 - Painel de atenção destaca equipamentos danificados e em manutenção.
 - Conflitos de sincronização têm resolução explícita com backups locais e remotos.
+
+- Modelo híbrido (v1.4.0): itens podem ser agrupados ou rastreados individualmente. Equipamentos individuais recebem ficha própria com patrimônio, número de série, conservação, localização, aquisição, fornecedor, valor e observações.
+- A persistência das unidades ocorre em aba separada "Unidades patrimoniais", preservando a estrutura e os registros históricos da relação agrupada original.
+- Os 21 tipos e 34 unidades da relação inicial continuam agrupados até que a equipe escolha quais devem ser individualizados; nenhuma unidade antiga recebe número patrimonial ou série inventados.
