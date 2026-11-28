@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261128-6">
+  <link rel="stylesheet" href="style.css?v=20261128-7">
 </head>
 <body>
   <div class="app-shell">
@@ -68,14 +68,14 @@
       </section>
 
       <section class="view" id="view-inventory">
-        <div class="page-heading compact-heading"><div><div class="eyebrow">ACERVO DE EQUIPAMENTOS</div><h1>Inventário</h1><p>Registre os itens existentes e informe o número patrimonial quando disponível.</p></div><button class="primary-button" id="addAssetButton"><span>＋</span> Adicionar item</button></div>
+        <div class="page-heading compact-heading"><div><div class="eyebrow">ACERVO DE EQUIPAMENTOS</div><h1>Inventário</h1><p>Registre os itens existentes e informe o número patrimonial quando disponível.</p></div><div class="page-heading-actions"><button class="secondary-button copy-page-button" id="copyInventoryPageButton" type="button">▣ Copiar lista</button><button class="primary-button" id="addAssetButton"><span>＋</span> Adicionar item</button></div></div>
         <div class="toolbar"><div class="search-box"><span>⌕</span><input id="inventorySearch" type="search" placeholder="Buscar equipamento ou patrimônio..."></div><select id="categoryFilter"><option value="">Todas as categorias</option></select><select id="conditionFilter"><option value="">Todos os estados</option><option>Bom</option><option>Regular</option><option>Danificado</option><option>Em manutenção</option><option>Não informado</option></select><span class="result-count" id="inventoryResultCount">0 registros</span></div>
         <div class="table-panel"><div class="table-scroll"><table><thead><tr><th class="patrimony-col">PATRIMÔNIO</th><th>EQUIPAMENTO</th><th>CATEGORIA</th><th class="qty-col">QTD.</th><th>CONSERVAÇÃO</th><th>LINK / REFERÊNCIA</th><th class="action-col">AÇÃO</th></tr></thead><tbody id="inventoryBody"></tbody></table></div><div class="table-empty hidden" id="inventoryEmpty">Nenhum item encontrado com esses filtros.</div></div>
         <div class="table-note"><span>ⓘ</span> Clique no campo de patrimônio para preencher ou alterar a identificação. As alterações são salvas automaticamente.</div>
       </section>
 
       <section class="view" id="view-purchases">
-        <div class="page-heading compact-heading"><div><div class="eyebrow">PLANEJAMENTO DE INVESTIMENTO</div><h1>Plano de compras</h1><p>Organize as necessidades, defina prioridades e apresente o investimento previsto.</p></div><button class="primary-button" id="addPurchaseButton"><span>＋</span> Adicionar compra</button></div>
+        <div class="page-heading compact-heading"><div><div class="eyebrow">PLANEJAMENTO DE INVESTIMENTO</div><h1>Plano de compras</h1><p>Organize as necessidades, defina prioridades e apresente o investimento previsto.</p></div><div class="page-heading-actions"><button class="secondary-button copy-page-button" id="copyPurchasesPageButton" type="button">▣ Copiar lista</button><button class="primary-button" id="addPurchaseButton"><span>＋</span> Adicionar compra</button></div></div>
         <div class="purchase-summary">
           <div class="purchase-total"><span>INVESTIMENTO ESTIMADO</span><strong id="purchaseTotal">R$ 0,00</strong><small>Soma dos valores previstos</small></div>
           <div class="purchase-metric"><span>ITENS PLANEJADOS</span><strong id="purchaseCount">0</strong></div>
@@ -96,14 +96,8 @@
 
   <div class="modal-backdrop hidden" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
     <section class="modal share-modal">
-      <div class="modal-heading"><div><span class="eyebrow">PATRIMÔNIO DA MÍDIA</span><h2 id="shareModalTitle">Copiar e compartilhar</h2><p class="share-intro">Copie as listas para o WhatsApp ou compartilhe o acesso ao sistema.</p></div><button type="button" class="close-modal" data-close="shareModal" aria-label="Fechar">×</button></div>
-      <section class="share-section">
-        <div class="share-section-heading"><span class="share-section-icon">▤</span><div><strong>Listas para WhatsApp</strong><small>Texto organizado e pronto para colar em uma conversa.</small></div></div>
-        <div class="share-copy-actions">
-          <button type="button" class="share-action-button share-action-primary" id="copyAllListsButton">▣ Copiar todas as listas</button>
-        </div>
-      </section>
-      <section class="share-section share-link-section">
+      <div class="modal-heading"><div><span class="eyebrow">PATRIMÔNIO DA MÍDIA</span><h2 id="shareModalTitle">Copiar e compartilhar</h2><p class="share-intro">Compartilhe o acesso ao sistema por link ou QR Code.</p></div><button type="button" class="close-modal" data-close="shareModal" aria-label="Fechar">×</button></div>
+<section class="share-section share-link-section">
         <div class="share-section-heading"><span class="share-section-icon">⌁</span><div><strong>Compartilhar acesso</strong><small>O link abre o sistema na tela que está selecionada.</small></div></div>
         <div class="share-link-row"><input id="shareLinkInput" type="url" readonly aria-label="Link para compartilhar"><button type="button" class="share-action-button share-action-primary" id="copyShareLinkButton">Copiar link</button></div>
         <div class="share-qr-wrap"><div id="shareQrCode" aria-label="QR Code para abrir o sistema"></div><p>Aponte a câmera do celular para abrir o sistema. Nenhuma lista ou dado patrimonial é colocado no QR Code.</p></div>
@@ -113,7 +107,7 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="script.js?v=20261128-6"></script>
+  <script src="script.js?v=20261128-7"></script>
   <script src="ui-controls.js?v=20261128-5"></script>
 </body>
 </html>
