@@ -71,3 +71,7 @@ Os recursos desta branch ainda precisam de homologação em uma cópia de teste.
 - Identidade visual recebeu estilos dedicados para alertas, estados e tema escuro.
 
 Versão de interface: **1.3.0**.
+
+- Formulários de cadastro, ficha QR e histórico agora aparecem integrados às próprias páginas, sem bloquear a navegação com janelas sobrepostas.
+- Painel de atenção destaca equipamentos danificados e em manutenção.
+- Conflitos de sincronização têm resolução explícita com backups locais e remotos.
