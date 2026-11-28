@@ -13,6 +13,9 @@ on:
   pull_request:
     paths:
       - 'script.js'
+      - 'ui-controls.js'
+      - 'index.html'
+      - 'style.css'
       - 'apps-script/**'
       - '.github/workflows/validate-application.yml'
 
