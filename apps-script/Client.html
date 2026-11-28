@@ -109,6 +109,7 @@
             const pendingMovements=(state.movements||[]).slice(response.state.movements.length);
             state.movements=response.state.movements.concat(pendingMovements);
             localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+            renderMovements();
           }
           if (versionAtStart !== localChangeVersion || syncRequested) {
             document.querySelector(".save-state").innerHTML = "<i></i> Há alterações pendentes…";
@@ -423,6 +424,7 @@
     const asset=state.assets.find(a=>a.id===$("movementAssetId").value);if(!asset)return;
     const individual=asset.trackingMode==="individual";
     $("movementUnitField").classList.toggle("hidden",!individual);
+    $("movementUnitId").required=individual;
     $("movementQuantityInfo").textContent=individual?"Será movimentada uma unidade específica.":"Será movimentado o lote completo: "+asset.quantity+" unidade(s).";
     const units=asset.units||[];
     $("movementUnitId").innerHTML=units.map(u=>'<option value="'+escapeHTML(u.id)+'">'+escapeHTML(u.label)+' · '+escapeHTML(u.patrimony||u.serialNumber||"Sem identificação")+'</option>').join("");
@@ -435,8 +437,9 @@
     $("movementForm").reset();$("movementId").value=uid();$("movementAssetId").value=asset.id;$("movementAssetName").textContent=asset.name;
     $("movementDate").value=new Date().toLocaleDateString("sv-SE");
     $("movementUnitId").innerHTML=(asset.units||[]).map(u=>'<option value="'+escapeHTML(u.id)+'">'+escapeHTML(u.label)+' · '+escapeHTML(u.patrimony||u.serialNumber||"Sem identificação")+'</option>').join("");
-    if(unitId)$("movementUnitId").value=unitId;
-    movementTargetChanged();$("movementDestination").value="";$("movementResponsible").value="";$("movementNotes").value="";
+    movementTargetChanged();
+    if(unitId){$("movementUnitId").value=unitId;movementTargetChanged();}
+    $("movementDestination").value="";$("movementResponsible").value="";$("movementNotes").value="";
     openModal("movementModal");
   }
   function openHistory() {
