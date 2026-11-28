@@ -1,33 +1,53 @@
 # Patrimônio da Mídia
 
-Sistema simples para organizar o inventário, a identificação patrimonial e o plano de compras dos equipamentos da equipe de mídia.
+Sistema de gestão patrimonial da equipe de mídia: inventário, conservação, identificação patrimonial e plano de compras.
+
+## Arquitetura preparada nesta branch
+
+- **Interface:** Google Apps Script HTML Service.
+- **Backend:** Google Apps Script (runtime V8).
+- **Dados:** Google Sheets.
+- **Código-fonte e versionamento:** GitHub.
+- **Publicação:** Google Apps Script; sincronização por `clasp`.
+
+A branch `migration/gas-html-service` prepara a migração. A versão publicada não é alterada automaticamente por commits no GitHub.
 
 ## Estrutura
 
-- **Visão geral:** resumo do inventário, conservação e próximas aquisições.
-- **Inventário:** cadastro dos equipamentos, quantidades, estado de conservação e número patrimonial editável diretamente na tabela.
-- **Plano de compras:** prioridade, quantidade, valor unitário estimado, total calculado e situação da compra.
+- `apps-script/Code.js`: rotas HTML Service, leitura/gravação, validação, controle de revisão e snapshots.
+- `apps-script/index.html`: shell da interface.
+- `apps-script/Styles.html`: estilos.
+- `apps-script/Client.html`: lógica de interface e sincronização.
+- `index.html`, `style.css`, `script.js`: versão web anterior, mantida durante a transição.
 
-## Tecnologias
+## Proteção de dados
 
-HTML, CSS e JavaScript puro. Os dados são salvos no `localStorage` do navegador, sem servidor ou banco de dados.
+A nova interface utiliza revisão otimista. Cada gravação informa a revisão que o dispositivo leu. Se outro dispositivo já tiver gravado uma revisão mais nova, o backend rejeita a gravação e devolve um conflito; ele não substitui silenciosamente os dados mais recentes.
 
-## Publicação no GitHub Pages
+Antes de publicar:
+1. Confirme a propriedade de script `PATRIMONIO_SPREADSHEET_ID` apontando para a planilha existente.
+2. Confirme que os backups pré-migração continuam preservados.
+3. Não execute gravação inicial antes de comparar os dados.
+4. Publique como nova versão do Web App e teste em uma cópia controlada primeiro.
 
-1. Abra **Settings → Pages** no repositório.
-2. Em **Build and deployment**, selecione **Deploy from a branch**.
-3. Escolha a branch **main** e a pasta **/(root)**.
-4. Salve e aguarde a publicação.
-5. O endereço será `https://suaneden.github.io/patrimonio-midia-igreja/`.
+## Desenvolvimento
 
-## Importante sobre os dados
+Pré-requisitos: Node.js e `@google/clasp`.
 
-O armazenamento local é específico do navegador e do dispositivo. Para preservar ou transferir os registros, use **Exportar backup** e guarde o arquivo JSON. Para continuar os mesmos dados em outro dispositivo, importe esse backup nele.
+```bash
+cd apps-script
+clasp login
+clasp pull
+clasp push
+clasp deploy
+```
 
-A lista inicial foi carregada com os itens e quantidades informados pela equipe. Os estados de conservação não informados foram marcados como **Não informado**; o estabilizador foi marcado como **Danificado**, conforme a descrição recebida.
+A implantação exige autorização da conta Google proprietária do projeto. Não publique em produção sem concluir a homologação descrita em `MIGRACAO_GAS.md`.
 
-## Estrutura de arquivos
+## Backup conhecido em 28/11/2026
 
-- `index.html`
-- `style.css`
-- `script.js`
+Foram localizadas duas cópias independentes intituladas **BACKUP — Patrimônio da Mídia — 2026-11-28 (pré-migração)**. Ambas contêm 21 tipos de equipamentos e 34 unidades, com o plano de compras vazio. A planilha operacional **Patrimônio da Mídia** apresenta os mesmos registros no conteúdo exportado. Mantenha essas cópias preservadas; não as sobrescreva.
+
+## Estado das funcionalidades
+
+A migração de hospedagem e os recursos gerenciais são entregas separadas. Consulte `MIGRACAO_GAS.md` para distinguir código preparado, testes pendentes e publicação.
