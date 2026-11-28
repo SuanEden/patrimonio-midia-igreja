@@ -2,7 +2,7 @@
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
-  const APP_VERSION = "1.1.1";
+  const APP_VERSION = "1.2.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -251,6 +251,137 @@
   }
   function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; }
   function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; }
+
+
+  function formatInventoryForWhatsApp() {
+    const assets = [...state.assets];
+    const units = assets.reduce((sum, asset) => sum + Math.max(0, Number(asset.quantity) || 0), 0);
+    const lines = [
+      "*📦 INVENTÁRIO DA MÍDIA*",
+      "*" + assets.length + " tipos de equipamentos · " + units + " unidades*",
+      "━━━━━━━━━━━━━━━━━━━━"
+    ];
+    if (!assets.length) lines.push("Nenhum equipamento cadastrado.");
+    assets.forEach((asset, index) => {
+      lines.push("", "*" + (index + 1) + ". " + (asset.name || "Equipamento sem nome") + "*");
+      if (asset.category) lines.push("• Categoria: " + asset.category);
+      lines.push("• Quantidade: " + (Number(asset.quantity) || 0));
+      if (asset.patrimony) lines.push("• Patrimônio: " + asset.patrimony);
+      lines.push("• Conservação: " + (asset.condition || "Não informado"));
+      if (asset.notes) lines.push("• Observações: " + asset.notes);
+      if (asset.url) lines.push("• Referência: " + asset.url);
+    });
+    return lines.join("\n");
+  }
+
+  function formatPurchasesForWhatsApp() {
+    const purchases = [...state.purchases].sort((a, b) =>
+      ({"Alta":0,"Média":1,"Baixa":2}[a.priority] ?? 3) -
+      ({"Alta":0,"Média":1,"Baixa":2}[b.priority] ?? 3)
+    );
+    const total = purchases.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.value) || 0), 0);
+    const lines = [
+      "*🛒 PLANO DE COMPRAS DA MÍDIA*",
+      "*" + purchases.length + " itens · Investimento previsto: " + money(total) + "*",
+      "━━━━━━━━━━━━━━━━━━━━"
+    ];
+    if (!purchases.length) lines.push("Nenhuma compra cadastrada.");
+    purchases.forEach((item, index) => {
+      const quantity = Math.max(0, Number(item.quantity) || 0);
+      const unit = Math.max(0, Number(item.value) || 0);
+      lines.push("", "*" + (index + 1) + ". " + (item.name || "Item sem nome") + "*");
+      lines.push("• Prioridade: " + (item.priority || "Média"));
+      lines.push("• Quantidade: " + quantity);
+      lines.push("• Valor unitário: " + money(unit));
+      lines.push("• Total: " + money(quantity * unit));
+      lines.push("• Situação: " + (item.status || "Pendente"));
+      if (item.notes) lines.push("• Observações: " + item.notes);
+      if (item.url) lines.push("• Produto: " + item.url);
+    });
+    return lines.join("\n");
+  }
+
+  function formatAllListsForWhatsApp() {
+    const now = new Date().toLocaleString("pt-BR", {dateStyle:"short",timeStyle:"short"});
+    return [
+      "*PATRIMÔNIO DA MÍDIA*",
+      "*Relatório para compartilhamento*",
+      "Atualizado em: " + now,
+      "",
+      formatInventoryForWhatsApp(),
+      "",
+      formatPurchasesForWhatsApp(),
+      "",
+      "_Informações organizadas pelo sistema Patrimônio da Mídia._"
+    ].join("\n");
+  }
+
+  async function copyShareText(text, successMessage) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        if (!copied) throw new Error("A cópia não foi autorizada pelo navegador.");
+      }
+      showToast(successMessage);
+    } catch (error) {
+      showToast("Não foi possível copiar. Verifique a permissão da área de transferência.");
+    }
+  }
+
+  function buildShareUrl() {
+    const activeView = document.querySelector(".view.active");
+    const view = activeView ? activeView.id.replace("view-", "") : "overview";
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "";
+    if (view !== "overview") url.searchParams.set("view", view);
+    return url.toString();
+  }
+
+  function openShareModal() {
+    const url = buildShareUrl();
+    $("shareLinkInput").value = url;
+    $("shareQrCode").innerHTML = "";
+    $("shareQrCode").classList.remove("qr-unavailable");
+    if (window.QRCode) {
+      new QRCode($("shareQrCode"), {
+        text: url,
+        width: 196,
+        height: 196,
+        colorDark: "#004561",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    } else {
+      $("shareQrCode").textContent = "QR Code indisponível. Atualize a página e tente novamente.";
+      $("shareQrCode").classList.add("qr-unavailable");
+    }
+    openModal("shareModal");
+  }
+
+  $("shareButton").addEventListener("click", openShareModal);
+  $("copyAllListsButton").addEventListener("click", () =>
+    copyShareText(formatAllListsForWhatsApp(), "Todas as listas foram copiadas para o WhatsApp.")
+  );
+  $("copyInventoryButton").addEventListener("click", () =>
+    copyShareText(formatInventoryForWhatsApp(), "Inventário copiado para o WhatsApp.")
+  );
+  $("copyPurchasesButton").addEventListener("click", () =>
+    copyShareText(formatPurchasesForWhatsApp(), "Plano de compras copiado para o WhatsApp.")
+  );
+  $("copyShareLinkButton").addEventListener("click", () =>
+    copyShareText($("shareLinkInput").value, "Link do sistema copiado.")
+  );
 
   $("appVersion").textContent = "VERSÃO " + APP_VERSION;
   $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
