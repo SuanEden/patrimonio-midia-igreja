@@ -52,15 +52,16 @@ function saveStateForApp(data, baseRevision) {
     appendSnapshot_(currentRevision, JSON.stringify(previousState));
     try {
       saveStateUnlocked_(data);
+      PropertiesService.getScriptProperties().setProperty(REVISION_KEY, String(nextRevision));
     } catch (writeError) {
       try {
         saveStateUnlocked_(previousState);
-        return {ok:false,error:'A gravação falhou e os dados anteriores foram restaurados: ' + String(writeError.message || writeError),rolledBack:true,revision:currentRevision};
+        PropertiesService.getScriptProperties().setProperty(REVISION_KEY, String(currentRevision));
+        return {ok:false,error:'A gravação ou atualização da revisão falhou; os dados anteriores foram restaurados: ' + String(writeError.message || writeError),rolledBack:true,revision:currentRevision};
       } catch (rollbackError) {
         return {ok:false,error:'Falha na gravação e também na restauração. O snapshot anterior foi preservado na aba Histórico. Erro: ' + String(writeError.message || writeError) + ' | Restauração: ' + String(rollbackError.message || rollbackError),rollbackFailed:true,revision:currentRevision};
       }
     }
-    PropertiesService.getScriptProperties().setProperty(REVISION_KEY, String(nextRevision));
     return {ok:true,revision:nextRevision,savedAt:new Date().toISOString()};
   } catch (err) {
     return {ok:false,error:String(err.message || err)};
