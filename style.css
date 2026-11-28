@@ -415,3 +415,13 @@ html[data-theme="dark"] .share-link-row input,html[data-theme="dark"] .share-qr-
   .page-heading-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .page-heading-actions button{width:100%;min-height:46px;justify-content:center;padding:9px 10px;font-size:12px}
 }
+
+/* Fix: garantir visibilidade e posição da ação Copiar lista no cabeçalho */
+.page-heading-actions{display:flex!important;align-items:center;justify-content:flex-end;gap:9px;flex-shrink:0}
+.page-heading-actions .copy-page-button{display:inline-flex!important;align-items:center;justify-content:center;visibility:visible!important;opacity:1!important;white-space:nowrap;background:#fff!important;color:#004561!important;border:1px solid #8eabb9!important}
+.page-heading-actions .copy-page-button:hover{background:#eaf4f8!important;border-color:#004561!important}
+@media(max-width:760px){
+ .compact-heading{width:100%;display:flex;flex-wrap:wrap}
+ .page-heading-actions{width:100%;display:flex!important;flex-direction:row;justify-content:stretch;gap:8px}
+ .page-heading-actions button{display:inline-flex!important;flex:1 1 0;width:auto!important;min-width:0;min-height:46px;justify-content:center;padding:9px 8px;font-size:12px}
+}
