@@ -4,7 +4,7 @@ const REVISION_KEY = 'PATRIMONIO_DATA_REVISION';
 const SHEETS = {
   assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','Localização','Data de aquisição','Fornecedor','Valor de aquisição']},
   purchases: {name:'Compras', headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']},
-  history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON']}
+  history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON','Usuário']}
 };
 
 function doGet(e) {
@@ -181,9 +181,18 @@ function getRevision_() {
   return Number(PropertiesService.getScriptProperties().getProperty(REVISION_KEY) || 0);
 }
 
+function getActor_() {
+  try {
+    const email = Session.getActiveUser().getEmail();
+    return email || 'Não identificado pelo Google Apps Script';
+  } catch (err) {
+    return 'Não identificado pelo Google Apps Script';
+  }
+}
+
 function appendSnapshot_(revision, snapshot) {
   const ss = getSpreadsheet_(), sh = ss.getSheetByName(SHEETS.history.name);
-  sh.appendRow([revision, new Date(), snapshot]);
+  sh.appendRow([revision, new Date(), snapshot, getActor_()]);
   const maxSnapshots = 50;
   const last = sh.getLastRow();
   if (last > maxSnapshots + 1) sh.deleteRows(2, last - maxSnapshots - 1);
@@ -206,11 +215,11 @@ function getHistoryForApp(limit) {
     if (!sh || sh.getLastRow() < 2) return {ok:true,history:[]};
     const count = Math.min(Math.max(Number(limit) || 20,1),50,sh.getLastRow()-1);
     const start = sh.getLastRow() - count + 1;
-    const rows = sh.getRange(start,1,count,3).getValues();
+    const rows = sh.getRange(start,1,count,4).getValues();
     return {ok:true,history:rows.reverse().map(r => {
       let snapshot = {};
       try { snapshot = JSON.parse(String(r[2] || '{}')); } catch (_) {}
-      return {revision:Number(r[0]),savedAt:r[1] instanceof Date ? r[1].toISOString() : String(r[1]),assetCount:Array.isArray(snapshot.assets)?snapshot.assets.length:0,purchaseCount:Array.isArray(snapshot.purchases)?snapshot.purchases.length:0};
+      return {revision:Number(r[0]),savedAt:r[1] instanceof Date ? r[1].toISOString() : String(r[1]),actor:String(r[3]||'Não identificado'),assetCount:Array.isArray(snapshot.assets)?snapshot.assets.length:0,purchaseCount:Array.isArray(snapshot.purchases)?snapshot.purchases.length:0};
     })};
   } catch (err) { return {ok:false,error:String(err.message || err)}; }
 }
@@ -224,7 +233,7 @@ function restoreHistoryForApp(targetRevision, baseRevision) {
     if (Number(baseRevision) !== currentRevision) return {ok:false,conflict:true,revision:currentRevision,state:readState_()};
     const ss = getSpreadsheet_(), sh = ss.getSheetByName(SHEETS.history.name);
     if (!sh || sh.getLastRow() < 2) throw new Error('Não há histórico disponível.');
-    const rows = sh.getRange(2,1,sh.getLastRow()-1,3).getValues();
+    const rows = sh.getRange(2,1,sh.getLastRow()-1,4).getValues();
     const row = rows.find(r => Number(r[0]) === Number(targetRevision));
     if (!row) throw new Error('A versão solicitada não está mais disponível.');
     const target = JSON.parse(String(row[2] || '{}'));
