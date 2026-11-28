@@ -37,6 +37,7 @@
   }));
 
   let state = loadState();
+  const selectedAssetIds = new Set();
   let toastTimer;
   const $ = (id) => document.getElementById(id);
   const money = (value) => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -209,14 +210,26 @@
     const query = $("inventorySearch").value.trim().toLocaleLowerCase("pt-BR");
     const category = $("categoryFilter").value;
     const condition = $("conditionFilter").value;
+    const sortBy = $("inventorySort") ? $("inventorySort").value : "name";
     const rows = state.assets.filter(a =>
-      (!query || (a.name + " " + a.patrimony + " " + a.category).toLocaleLowerCase("pt-BR").includes(query)) &&
+      (!query || (a.name + " " + a.patrimony + " " + a.category + " " + (a.location||"")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!category || a.category === category) && (!condition || a.condition === condition)
-    );
+    ).sort((a,b)=>{
+      const av=String(a[sortBy]??"").toLocaleLowerCase("pt-BR"),bv=String(b[sortBy]??"").toLocaleLowerCase("pt-BR");
+      if(sortBy==="quantity") return Number(a.quantity)-Number(b.quantity);
+      return av.localeCompare(bv,"pt-BR",{numeric:true,sensitivity:"base"});
+    });
+    const visibleIds = new Set(rows.map(a=>a.id));
+    [...selectedAssetIds].forEach(id=>{if(!state.assets.some(a=>a.id===id))selectedAssetIds.delete(id);});
+    const selectAll = $("selectAllAssets");
+    if(selectAll){selectAll.checked=rows.length>0&&rows.every(a=>selectedAssetIds.has(a.id));selectAll.indeterminate=rows.some(a=>selectedAssetIds.has(a.id))&&!selectAll.checked;}
+    const exportSelected = $("exportSelectedButton");
+    if(exportSelected){exportSelected.classList.toggle("hidden",selectedAssetIds.size===0);exportSelected.textContent="Exportar selecionados ("+selectedAssetIds.size+")";}
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
     $("inventoryBody").innerHTML = rows.map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}">
+        <td class="select-cell"><input class="asset-select" type="checkbox" data-select-asset="${escapeHTML(a.id)}" ${selectedAssetIds.has(a.id)?"checked":""} aria-label="Selecionar ${escapeHTML(a.name)}"></td>
         <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
         <td><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento"></td>
         <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
@@ -324,9 +337,9 @@
       $("historyList").innerHTML=items.length?items.map(item=>'<div class="history-row"><div><strong>Revisão '+item.revision+'</strong><small>'+escapeHTML(new Date(item.savedAt).toLocaleString("pt-BR"))+' · '+item.assetCount+' equipamentos · '+item.purchaseCount+' compras</small></div><button class="secondary-button" type="button" data-restore-revision="'+item.revision+'">Restaurar</button></div>').join(""):'<div class="empty-hint">Ainda não há versões anteriores.</div>';
     }).withFailureHandler(()=>{$("historyList").textContent="Falha ao consultar o histórico.";}).getHistoryForApp(30);
   }
-  function exportInventoryCsv() {
+  function exportInventoryCsv(assetsToExport = state.assets) {
     const rows=[["ID","Equipamento","Categoria","Quantidade","Número patrimonial","Conservação","Localização","Data de aquisição","Fornecedor","Valor de aquisição","Link","Observações"]];
-    state.assets.forEach(a=>rows.push([a.id,a.name,a.category,a.quantity,a.patrimony,a.condition,a.location,a.acquiredAt,a.supplier,a.purchaseValue,a.url,a.notes]));
+    assetsToExport.forEach(a=>rows.push([a.id,a.name,a.category,a.quantity,a.patrimony,a.condition,a.location,a.acquiredAt,a.supplier,a.purchaseValue,a.url,a.notes]));
     rows.push([]);
     rows.push(["ID","Compra","Prioridade","Quantidade","Valor unitário","Total","Situação","Link","Observações"]);
     state.purchases.forEach(p=>rows.push([p.id,p.name,p.priority,p.quantity,p.value,Number(p.quantity)*Number(p.value),p.status,p.url,p.notes]));
@@ -378,7 +391,20 @@
   });
   $("appVersion").textContent = "VERSÃO " + APP_VERSION;
   $("historyButton").addEventListener("click",openHistory);
-  $("exportCsvButton").addEventListener("click",exportInventoryCsv);
+  $("exportCsvButton").addEventListener("click",()=>exportInventoryCsv());
+  $("exportSelectedButton").addEventListener("click",()=>exportInventoryCsv(state.assets.filter(a=>selectedAssetIds.has(a.id))));
+  $("selectAllAssets").addEventListener("change",e=>{
+    const visible=[...document.querySelectorAll("[data-select-asset]")].map(input=>input.dataset.selectAsset);
+    visible.forEach(id=>e.target.checked?selectedAssetIds.add(id):selectedAssetIds.delete(id));
+    renderInventory();
+  });
+  $("inventoryBody").addEventListener("change",e=>{
+    const input=e.target.closest("[data-select-asset]");
+    if(!input)return;
+    input.checked?selectedAssetIds.add(input.dataset.selectAsset):selectedAssetIds.delete(input.dataset.selectAsset);
+    renderInventory();
+  });
+  $("inventorySort").addEventListener("change",renderInventory);
   $("printReportButton").addEventListener("click",()=>window.print());
   $("copyAssetLink").addEventListener("click",async()=>{
     if (!lastAssetLink) return;
