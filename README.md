@@ -84,3 +84,8 @@ Versão de interface: **1.3.0**.
 - Busca do inventário também encontra patrimônio, número de série e localização das unidades.
 - A conservação individual alimenta os alertas do dashboard; quantidades individuais não podem ser alteradas por edição rápida, somente pela gestão das fichas.
 - Reduções de quantidade e retorno ao controle agrupado exigem confirmação; as versões anteriores permanecem recuperáveis pelo histórico.
+
+- Gestão de movimentações (v1.5.0): transferências individuais por unidade e transferências de lote completo para itens agrupados.
+- Cada registro guarda data efetiva, origem, destino, responsável informado, observações, data/hora de registro e usuário Google que gravou quando disponibilizado pelo Apps Script.
+- O histórico é append-only: o backend rejeita edição ou remoção de registros anteriores. Movimentações e localizações integram snapshots, backup JSON e sincronização por revisão.
+- A restauração de snapshots preserva o livro de movimentações e reaplica as localizações registradas no ledger.
