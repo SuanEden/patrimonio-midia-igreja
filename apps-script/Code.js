@@ -102,6 +102,7 @@ function validateState_(data) {
     throw new Error('Estrutura de dados inválida.');
   }
   const ids = new Set();
+  const allUnitIds = new Set(), unitPatrimonies = new Set();
   data.assets.forEach((a, i) => {
     if (!a || typeof a !== 'object' || !String(a.id || '').trim() || !String(a.name || '').trim()) {
       throw new Error('Equipamento inválido na posição ' + (i + 1) + '.');
@@ -115,14 +116,16 @@ function validateState_(data) {
     if (!['grouped','individual'].includes(a.trackingMode || 'grouped')) throw new Error('Tipo de controle inválido em ' + a.name + '.');
     if (a.trackingMode === 'individual') {
       if (!Array.isArray(a.units) || a.units.length !== Number(a.quantity)) throw new Error('A quantidade de unidades individuais deve corresponder à quantidade informada em ' + a.name + '.');
-      const unitIds=new Set();
       a.units.forEach((u,j)=>{
         if(!u || typeof u!=='object' || !String(u.id||'').trim())throw new Error('Unidade sem identificador em '+a.name+', posição '+(j+1)+'.');
-        if(unitIds.has(String(u.id)))throw new Error('Identificador de unidade duplicado em '+a.name+'.');
-        unitIds.add(String(u.id));
+        if(allUnitIds.has(String(u.id)))throw new Error('Identificador de unidade duplicado: '+u.id+'.');
+        allUnitIds.add(String(u.id));
+        const patrimony=String(u.patrimony||'').trim().toLocaleUpperCase('pt-BR');
+        if(patrimony&&unitPatrimonies.has(patrimony))throw new Error('Número patrimonial duplicado entre unidades: '+patrimony+'.');
+        if(patrimony)unitPatrimonies.add(patrimony);
         if(u.condition && !['Bom','Regular','Danificado','Em manutenção','Não informado'].includes(u.condition))throw new Error('Conservação inválida na unidade '+(u.label||j+1)+' de '+a.name+'.');
         if(u.purchaseValue!==undefined&&(!Number.isFinite(Number(u.purchaseValue))||Number(u.purchaseValue)<0))throw new Error('Valor de aquisição inválido na unidade '+(u.label||j+1)+'.');
-        if(u.acquiredAt&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(u.acquiredAt)))throw new Error('Data de aquisição inválida na unidade '+(u.label||j+1)+'.');
+        if(u.acquiredAt&&!/^\d{4}-\d{2}-\d{2}$/.test(String(u.acquiredAt)))throw new Error('Data de aquisição inválida na unidade '+(u.label||j+1)+'.');
       });
     } else if (Array.isArray(a.units) && a.units.length) throw new Error('Itens agrupados não podem conter unidades individuais em ' + a.name + '.');
     if (a.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(a.acquiredAt))) throw new Error('Data de aquisição inválida em ' + a.name + '.');
