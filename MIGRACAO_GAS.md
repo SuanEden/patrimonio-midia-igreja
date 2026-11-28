@@ -102,3 +102,9 @@ Não editar ou apagar os backups.
 - Versão de interface atualizada para 1.3.0.
 
 A validação automatizada precisa ser executada após este commit. Homologação de navegador e concorrência real continua pendente.
+
+### Ajustes de usabilidade — 28/11/2026
+- Formulários de equipamento e compra, ficha patrimonial e histórico foram integrados ao fluxo da página; não usam mais janelas sobrepostas.
+- O dashboard mostra uma lista de equipamentos danificados ou em manutenção.
+- Conflitos mostram resumo das duas versões, permitem baixar cópias e exigem escolha explícita para manter local ou adotar nuvem.
+- Novas alterações locais ficam protegidas enquanto o conflito não for resolvido.
