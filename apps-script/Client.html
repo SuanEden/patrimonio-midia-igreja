@@ -154,7 +154,7 @@
           syncRevision = remoteRevision;
           localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
           document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
-        } else if (!remote.assets.length && !remote.purchases.length) {
+        } else if (!remote.assets.length && !remote.purchases.length && (knownRevision === null || Number(knownRevision) === remoteRevision)) {
           state = localState;
           syncRevision = remoteRevision;
           localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
