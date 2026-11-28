@@ -56,7 +56,7 @@ function saveStateForApp(data, baseRevision) {
     const nextRevision = currentRevision + 1;
     const snapshot = JSON.stringify(data);
     appendSnapshot_(nextRevision, snapshot);
-    saveState_(data);
+    saveStateUnlocked_(data);
     PropertiesService.getScriptProperties().setProperty(REVISION_KEY, String(nextRevision));
     return {ok:true,revision:nextRevision,savedAt:new Date().toISOString()};
   } catch (err) {
@@ -71,18 +71,22 @@ function saveState_(data) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const ss = getSpreadsheet_();
-    writeSheet_(ss, SHEETS.assets, data.assets.map(a => [
-      a.id || '', a.name || '', a.category || '', Number(a.quantity) || 1,
-      a.patrimony || '', a.condition || 'Não informado', a.url || '', a.notes || ''
-    ]));
-    writeSheet_(ss, SHEETS.purchases, data.purchases.map(p => [
-      p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
-      Number(p.value) || 0, p.status || 'Pendente', p.url || '', p.notes || ''
-    ]));
+    saveStateUnlocked_(data);
   } finally {
     lock.releaseLock();
   }
+}
+
+function saveStateUnlocked_(data) {
+  const ss = getSpreadsheet_();
+  writeSheet_(ss, SHEETS.assets, data.assets.map(a => [
+    a.id || '', a.name || '', a.category || '', Number(a.quantity) || 1,
+    a.patrimony || '', a.condition || 'Não informado', a.url || '', a.notes || ''
+  ]));
+  writeSheet_(ss, SHEETS.purchases, data.purchases.map(p => [
+    p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
+    Number(p.value) || 0, p.status || 'Pendente', p.url || '', p.notes || ''
+  ]));
 }
 
 function validateState_(data) {
