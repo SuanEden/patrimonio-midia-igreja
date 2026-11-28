@@ -123,3 +123,12 @@ A validação automatizada precisa ser executada após este commit. Homologaçã
 - Busca do inventário considera também etiqueta, patrimônio, série e localização individual.
 - A quantidade de um item individual é derivada do número de fichas; a edição rápida da tabela não altera esse total.
 - Ao reduzir unidades ou voltar ao agrupado, a interface pede confirmação e informa que os dados removidos do inventário ativo permanecem no histórico.
+
+### Etapa 5 — Movimentação patrimonial
+- Nova aba "Movimentações" no Google Sheets com ID, timestamp de registro, data efetiva, tipo de alvo, IDs patrimoniais, quantidade, origem, destino, responsável, autor técnico e observações.
+- Para itens individuais, a transferência identifica uma unidade específica e atualiza somente sua localização.
+- Para itens agrupados, a transferência ocorre pelo lote completo, pois o registro agrupado possui uma única localização. Para transferências parciais, é necessário individualizar os itens antes.
+- O frontend oferece ação de movimentar no inventário e nas fichas de unidades, formulário com origem/destino/data/responsável/observações e histórico visível na página do inventário.
+- O backend valida origem e destino contra o estado anterior e o novo, gera timestamp e autoria técnica, e rejeita alteração ou remoção de movimentações antigas.
+- Movimentações fazem parte da sincronização por revisão, dos snapshots, da restauração e dos backups JSON.
+- Ao restaurar snapshot antigo, o ledger atual de movimentações é preservado e suas últimas localizações são reaplicadas.
