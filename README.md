@@ -56,6 +56,7 @@ Foram localizadas duas cópias independentes intituladas **BACKUP — Patrimôni
 - Campos de localização e dados de aquisição dos equipamentos.
 - Gráficos calculados com os registros reais de conservação, categoria e compras.
 - Ficha patrimonial com QR Code, exportação CSV compatível com Excel e impressão para PDF.
-- Histórico de versões e restauração controlada.
+- Histórico de versões com data, autoria quando disponibilizada pelo Google Apps Script e restauração controlada.
+- Ordenação do inventário e seleção múltipla para exportação.
 
 Os recursos desta branch ainda precisam de homologação em uma cópia de teste. Consulte `MIGRACAO_GAS.md` para separar implementação, validação e publicação.
