@@ -377,28 +377,33 @@
   function renderIcons() { if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons(); }
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); renderIcons(); }
   let lastAssetLink = "";
-  function assetShareUrl(id) {
+  function assetShareUrl(id,unitId) {
     const url = new URL(window.location.href);
-    url.hash = "asset=" + encodeURIComponent(id);
+    url.hash = "asset=" + encodeURIComponent(id) + (unitId ? "&unit=" + encodeURIComponent(unitId) : "");
     return url.href;
   }
-  function openAssetCard(id) {
-    const asset = state.assets.find(item=>item.id===id);
-    if (!asset) { showToast("Equipamento não encontrado neste dispositivo."); return; }
-    lastAssetLink = assetShareUrl(id);
-    $("assetCardTitle").textContent = asset.name;
-    const fields = [
-      ["Categoria",asset.category],["Controle",asset.trackingMode==="individual"?"Individual por unidade":"Agrupado"],["Quantidade",asset.quantity+" unidade(s)"],["Patrimônio geral",asset.patrimony||"Não identificado"],
-      ["Conservação",asset.condition||"Não informado"],["Localização",asset.location||"Não informada"],
-      ["Aquisição",asset.acquiredAt||"Não informada"],["Fornecedor",asset.supplier||"Não informado"],
-      ["Valor de aquisição",money(asset.purchaseValue||0)],["Observações",asset.notes||"—"]
-    ];
-    const unitRows=asset.trackingMode==="individual"?(asset.units||[]).map(u=>'<article class="asset-unit-card"><strong>Unidade '+escapeHTML(u.label)+'</strong><span>Patrimônio: '+escapeHTML(u.patrimony||"Não informado")+'</span><span>Série: '+escapeHTML(u.serialNumber||"Não informada")+'</span><span>Conservação: '+escapeHTML(u.condition||"Não informado")+'</span><span>Local: '+escapeHTML(u.location||"Não informada")+'</span><span>Valor: '+money(u.purchaseValue||0)+'</span></article>').join(""):'';
-    $("assetCardContent").innerHTML = fields.map(([label,value])=>'<div class="asset-card-field"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+(unitRows?'<div class="asset-unit-list"><h3>Unidades rastreadas</h3>'+unitRows+'</div>':'');
-    $("assetQrImage").src = "https://quickchart.io/qr?size=220&margin=1&text=" + encodeURIComponent(lastAssetLink);
+    function openAssetCard(id,unitId) {
+    const asset=state.assets.find(item=>item.id===id);
+    if(!asset){showToast("Equipamento não encontrado neste dispositivo.");return;}
+    const selectedUnit=unitId?(asset.units||[]).find(u=>u.id===unitId):null;
+    if(unitId&&!selectedUnit){showToast("Unidade patrimonial não encontrada.");return;}
+    lastAssetLink=assetShareUrl(id,unitId);
+    $("assetCardTitle").textContent=asset.name+(selectedUnit?" · Unidade "+selectedUnit.label:"");
+    const fields=[["Categoria",asset.category],["Controle",asset.trackingMode==="individual"?"Individual por unidade":"Agrupado"],["Quantidade",asset.quantity+" unidade(s)"]];
+    if(selectedUnit){
+      fields.push(["Identificação",selectedUnit.label],["Patrimônio",selectedUnit.patrimony||"Não informado"],["Número de série",selectedUnit.serialNumber||"Não informado"],["Conservação",selectedUnit.condition||"Não informado"],["Localização",selectedUnit.location||"Não informada"],["Aquisição",selectedUnit.acquiredAt||"Não informada"],["Fornecedor",selectedUnit.supplier||"Não informado"],["Valor",money(selectedUnit.purchaseValue||0)],["Observações",selectedUnit.notes||"—"]);
+    }else{
+      fields.push(["Patrimônio geral",asset.patrimony||"Não identificado"],["Conservação",asset.condition||"Não informado"],["Localização",asset.location||"Não informada"],["Aquisição",asset.acquiredAt||"Não informada"],["Fornecedor",asset.supplier||"Não informado"],["Valor de aquisição",money(asset.purchaseValue||0)],["Observações",asset.notes||"—"]);
+    }
+    const unitRows=!selectedUnit&&asset.trackingMode==="individual"?(asset.units||[]).map(u=>{
+      const unitUrl=assetShareUrl(id,u.id),qr="https://quickchart.io/qr?size=110&margin=1&text="+encodeURIComponent(unitUrl);
+      return '<article class="asset-unit-card"><strong>Unidade '+escapeHTML(u.label)+'</strong><span>Patrimônio: '+escapeHTML(u.patrimony||"Não informado")+'</span><span>Série: '+escapeHTML(u.serialNumber||"Não informada")+'</span><span>Conservação: '+escapeHTML(u.condition||"Não informado")+'</span><span>Local: '+escapeHTML(u.location||"Não informada")+'</span><span>Valor: '+money(u.purchaseValue||0)+'</span><img class="unit-qr" src="'+qr+'" alt="QR Code da unidade '+escapeHTML(u.label)+'"><button class="secondary-button unit-link-copy" type="button" data-copy-unit-link="'+escapeHTML(u.id)+'">Copiar link desta unidade</button></article>';
+    }).join(""):"";
+    $("assetCardContent").innerHTML=fields.map(([label,value])=>'<div class="asset-card-field"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+(unitRows?'<div class="asset-unit-list"><h3>Unidades rastreadas</h3>'+unitRows+'</div>':"");
+    $("assetQrImage").src="https://quickchart.io/qr?size=220&margin=1&text="+encodeURIComponent(lastAssetLink);
     openModal("assetCardModal");
   }
-  function openHistory() {
+    function openHistory() {
     $("historyList").textContent = "Carregando histórico…";
     openModal("historyModal");
     if (!(window.google && google.script && google.script.run)) { $("historyList").textContent = "Histórico disponível somente na aplicação hospedada."; return; }
@@ -535,6 +540,12 @@
     try { await navigator.clipboard.writeText(lastAssetLink); showToast("Link da ficha copiado."); }
     catch (_) { showToast("Não foi possível copiar automaticamente. Abra o QR Code pelo celular."); }
   });
+  $("assetCardContent").addEventListener("click",async e=>{
+    const button=e.target.closest("[data-copy-unit-link]");if(!button)return;
+    const unitId=button.dataset.copyUnitLink,asset=state.assets.find(a=>(a.units||[]).some(u=>u.id===unitId));if(!asset)return;
+    try{await navigator.clipboard.writeText(assetShareUrl(asset.id,unitId));showToast("Link da unidade copiado.");}
+    catch(_){showToast("Não foi possível copiar automaticamente.");}
+  });
   $("inventoryBody").addEventListener("click",e=>{
     const button=e.target.closest("[data-asset-card]");
     if(button) openAssetCard(button.dataset.assetCard);
@@ -557,8 +568,8 @@
     }).withFailureHandler(()=>{button.disabled=false;showToast("Falha ao restaurar a versão.");}).restoreHistoryForApp(revision,syncRevision);
   });
   function openHashAsset() {
-    const match=window.location.hash.match(/^#asset=(.+)$/);
-    if(match) openAssetCard(decodeURIComponent(match[1]));
+    const match=window.location.hash.match(/^#asset=([^&]+)(?:&unit=([^&]+))?$/);
+    if(match)openAssetCard(decodeURIComponent(match[1]),match[2]?decodeURIComponent(match[2]):null);
   }
   window.addEventListener("hashchange",openHashAsset);
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
