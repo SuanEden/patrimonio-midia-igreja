@@ -100,7 +100,6 @@
             document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
           }
         } else if (response && response.conflict) {
-          syncRevision = Number(response.revision || syncRevision);
           document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
           showToast("A nuvem mudou em outro dispositivo. Seus dados locais foram preservados; exporte um backup antes de reconciliar.");
         } else {
@@ -167,7 +166,6 @@
           syncToCloud();
         } else {
           state = localState;
-          syncRevision = remoteRevision;
           document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
           showToast("A nuvem possui uma revisão diferente da última sincronizada neste dispositivo. Nenhuma versão foi sobrescrita.");
         }
