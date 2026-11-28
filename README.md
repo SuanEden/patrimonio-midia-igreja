@@ -60,3 +60,14 @@ Foram localizadas duas cópias independentes intituladas **BACKUP — Patrimôni
 - Ordenação do inventário e seleção múltipla para exportação.
 
 Os recursos desta branch ainda precisam de homologação em uma cópia de teste. Consulte `MIGRACAO_GAS.md` para separar implementação, validação e publicação.
+
+
+## Evolução funcional e visual — 28/11/2026
+
+- Painel de acompanhamento lista equipamentos danificados e em manutenção, incluindo quantidade e localização, com atualização pelos dados reais.
+- Conflitos entre dispositivos agora apresentam as duas versões e permitem baixar backups separados antes da escolha.
+- A equipe pode manter a versão local e enviá-la sobre a revisão atual ou adotar a versão da nuvem; ambas as rotas preservam um backup da versão substituída.
+- Enquanto houver conflito, novas alterações continuam salvas localmente, mas a sincronização automática fica suspensa até a resolução explícita.
+- Identidade visual recebeu estilos dedicados para alertas, estados e tema escuro.
+
+Versão de interface: **1.3.0**.
