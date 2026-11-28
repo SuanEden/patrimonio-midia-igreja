@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
+  const API_URL = "https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
     ["Cabo A pra B","Cabos e conexões",2],
@@ -53,14 +54,57 @@
     } catch (error) { console.warn("Não foi possível ler os dados locais.", error); }
     return {assets: initialAssets, purchases: []};
   }
+  let syncTimer;
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       document.querySelector(".save-state").innerHTML = "<i></i> Salvo neste dispositivo";
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncToCloud, 700);
     } catch (error) {
       showToast("Não foi possível salvar. Exporte um backup e libere espaço no navegador.");
       console.error(error);
     }
+  }
+  function syncToCloud() {
+    document.querySelector(".save-state").innerHTML = "<i></i> Enviando para Google Sheets…";
+    fetch(API_URL, {method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(state)})
+      .then(() => { document.querySelector(".save-state").innerHTML = "<i></i> Enviado ao Google Sheets"; })
+      .catch(error => {
+        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao enviar à nuvem";
+        console.error(error);
+        showToast("Não foi possível sincronizar. Os dados continuam salvos neste dispositivo.");
+      });
+  }
+  function loadFromCloud() {
+    const callback = "midiaCloud_" + Date.now();
+    window[callback] = response => {
+      delete window[callback];
+      const tag = document.getElementById(callback);
+      if (tag) tag.remove();
+      if (!response || !response.ok || !response.state) {
+        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao carregar nuvem";
+        return;
+      }
+      const remote = response.state;
+      if (remote.assets.length || remote.purchases.length) {
+        state = remote;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        render();
+        document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
+      } else {
+        syncToCloud();
+      }
+    };
+    const tag = document.createElement("script");
+    tag.id = callback;
+    tag.onerror = () => {
+      delete window[callback];
+      tag.remove();
+      document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
+    };
+    tag.src = API_URL + "?callback=" + callback;
+    document.head.appendChild(tag);
   }
   function showToast(message) {
     const toast = $("toast");
@@ -206,7 +250,7 @@
     saveState(); render(); closeModal("purchaseModal"); showToast(id ? "Compra atualizada." : "Compra adicionada.");
   });
   function savePatrimonyField(input, notify = false) {
-    const asset = state.assets.find(a => a.id === input.dataset.patrimony);
+    const asset = state.assets.find(a => a.id === input.dataset.id);
     if (!asset) return;
     const value = input.value.trim();
     if (asset.patrimony === value) return;
@@ -217,7 +261,7 @@
   }
   // O número patrimonial é editado diretamente na célula, sem abrir o formulário do lápis.
   $("inventoryBody").addEventListener("input",e => {
-    const input = e.target.closest("[data-patrimony]");
+    const input = e.target.closest('[data-asset-field="patrimony"]');
     if (input) savePatrimonyField(input);
   });
   $("inventoryBody").addEventListener("change",e => {
@@ -368,4 +412,5 @@
 
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
   render();
+  loadFromCloud();
 })();
