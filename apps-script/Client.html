@@ -276,7 +276,7 @@
     const condition = $("conditionFilter").value;
     const sortBy = $("inventorySort") ? $("inventorySort").value : "name";
     const rows = state.assets.filter(a =>
-      (!query || (a.name + " " + a.patrimony + " " + a.category + " " + (a.location||"")).toLocaleLowerCase("pt-BR").includes(query)) &&
+      (!query || (a.name + " " + a.patrimony + " " + a.category + " " + (a.location||"") + " " + (a.units||[]).map(u=>[u.label,u.patrimony,u.serialNumber,u.location].join(" ")).join(" ")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!category || a.category === category) && (!condition || a.condition === condition)
     ).sort((a,b)=>{
       const av=String(a[sortBy]??"").toLocaleLowerCase("pt-BR"),bv=String(b[sortBy]??"").toLocaleLowerCase("pt-BR");
@@ -297,7 +297,7 @@
         <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
         <td><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento"></td>
         <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
-        <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
+        <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade" ${a.trackingMode==="individual"?'disabled title="A quantidade é definida pelas unidades individuais"':""}></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
         <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code"><i data-lucide="qr-code"></i></button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button></div></td>
