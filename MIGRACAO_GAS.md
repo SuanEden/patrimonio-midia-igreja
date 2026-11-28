@@ -88,3 +88,17 @@ Não editar ou apagar os backups.
 3. Conferir os 21 tipos, 34 unidades e plano de compras vazio.
 4. Testar concorrência, backup, restauração, QR, CSV e impressão em desktop e celular.
 5. Só então preparar uma proposta separada de publicação.
+
+
+## Atualização 28/11/2026 — resolução de conflitos e alertas
+
+- Adicionado painel persistente de conflito no próprio fluxo da aplicação, sem modal adicional.
+- Os backups local e remoto podem ser baixados separadamente antes de escolher a versão ativa.
+- A escolha da versão local sincroniza contra a revisão remota mais recente; o backend preserva snapshot antes da gravação.
+- A escolha da versão remota baixa primeiro um backup local e depois atualiza o navegador.
+- Enquanto o conflito não for resolvido, alterações continuam no armazenamento local e não tentam sobrescrever a nuvem repetidamente.
+- Dashboard agora lista equipamentos danificados ou em manutenção com quantidade e localização.
+- Testes de regressão cobrem os novos elementos e a proteção de conflito.
+- Versão de interface atualizada para 1.3.0.
+
+A validação automatizada precisa ser executada após este commit. Homologação de navegador e concorrência real continua pendente.
