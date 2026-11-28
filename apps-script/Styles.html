@@ -323,3 +323,13 @@ html[data-theme="dark"] .bar-chart-label{color:#bdc9d8}html[data-theme="dark"] .
   .table-panel{overflow:visible!important}
   .view#view-inventory,.view#view-purchases{page-break-after:auto}
 }
+
+
+/* Tabela operacional: cabeçalho persistente e seleção em lote */
+.table-scroll{max-height:68vh;overflow:auto}
+.table-scroll thead th{position:sticky;top:0;z-index:3}
+.select-col{width:38px;text-align:center}.select-cell{text-align:center;width:38px}
+.asset-select,#selectAllAssets{width:15px;height:15px;accent-color:#0b4660;cursor:pointer}
+html[data-theme="dark"] .asset-select,html[data-theme="dark"] #selectAllAssets{accent-color:#d8ad69}
+@media(max-width:760px){.table-scroll{max-height:none}.select-cell{display:none!important}.select-col{display:none}}
+@media print{.select-col,.select-cell{display:none!important}}
