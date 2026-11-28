@@ -71,6 +71,11 @@
   }
   applyTheme(savedTheme);
 
+  const requestedView = new URLSearchParams(window.location.search).get("view");
+  if (requestedView && Object.prototype.hasOwnProperty.call(labels, requestedView)) {
+    setView(requestedView);
+  }
+
   const themeButton = $("themeToggle");
   if (themeButton) {
     themeButton.addEventListener("click", () => {
