@@ -334,7 +334,7 @@
     google.script.run.withSuccessHandler(response=>{
       if (!response || !response.ok) { $("historyList").textContent = response && response.error || "Não foi possível carregar o histórico."; return; }
       const items=response.history||[];
-      $("historyList").innerHTML=items.length?items.map(item=>'<div class="history-row"><div><strong>Revisão '+item.revision+'</strong><small>'+escapeHTML(new Date(item.savedAt).toLocaleString("pt-BR"))+' · '+item.assetCount+' equipamentos · '+item.purchaseCount+' compras</small></div><button class="secondary-button" type="button" data-restore-revision="'+item.revision+'">Restaurar</button></div>').join(""):'<div class="empty-hint">Ainda não há versões anteriores.</div>';
+      $("historyList").innerHTML=items.length?items.map(item=>'<div class="history-row"><div><strong>Revisão '+item.revision+'</strong><small>'+escapeHTML(new Date(item.savedAt).toLocaleString("pt-BR"))+' · '+escapeHTML(item.actor||'Autor não identificado')+' · '+item.assetCount+' equipamentos · '+item.purchaseCount+' compras</small></div><button class="secondary-button" type="button" data-restore-revision="'+item.revision+'">Restaurar</button></div>').join(""):'<div class="empty-hint">Ainda não há versões anteriores.</div>';
     }).withFailureHandler(()=>{$("historyList").textContent="Falha ao consultar o histórico.";}).getHistoryForApp(30);
   }
   function exportInventoryCsv(assetsToExport = state.assets) {
