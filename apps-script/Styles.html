@@ -341,3 +341,12 @@ html[data-theme="dark"] .asset-select,html[data-theme="dark"] #selectAllAssets{a
 html[data-theme="dark"] .sync-conflict-banner{background:#30291d;border-color:#70572d;border-left-color:#d5a552}.sync-conflict-copy strong{color:#f3dfbd}html[data-theme="dark"] .sync-conflict-copy p{color:#d0b98e}html[data-theme="dark"] .sync-conflict-icon{background:#594323;color:#f3d69c}
 html[data-theme="dark"] .attention-row{background:#172333;border-color:#344256}.attention-details strong{color:#edf2f8}.attention-details small{color:#aab7c7}.attention-count{background:#3b3020;border-color:#6b5632;color:#f0d39c}.attention-status.is-damaged{background:#482a2b;color:#f1a29b}.attention-status.is-maintenance{background:#342d4b;color:#c4b3ef}.attention-badge.is-damaged{background:#482a2b;color:#f1a29b}.attention-badge.is-maintenance{background:#342d4b;color:#c4b3ef}.attention-empty{color:#8fc2a5}
 @media(max-width:760px){.sync-conflict-banner{margin:12px 14px 0;padding:13px}.sync-conflict-actions{margin:12px 0 0;display:grid;grid-template-columns:1fr 1fr}.sync-conflict-actions button{justify-content:center;font-size:10px;padding:9px 8px}.attention-panel{padding:14px;margin:16px 0}.attention-row{padding:9px}.attention-badge{font-size:8px}}
+
+/* Formulários e fichas integrados ao fluxo da página, sem janelas sobrepostas */
+.modal-backdrop{position:relative;inset:auto;z-index:auto;display:block;place-items:initial;padding:0;margin:14px 0;background:transparent;backdrop-filter:none}
+.modal-backdrop.hidden{display:none!important}
+.modal{width:100%;max-width:none;max-height:none;overflow:visible;margin:0;padding:22px 24px;border:1px solid #e4e9ef;border-radius:12px;box-shadow:0 8px 24px rgba(15,29,49,.055)}
+.wide-modal,.asset-card-modal{width:100%;max-width:none}
+.modal-heading{margin-bottom:16px}.modal-actions{padding-top:12px;border-top:1px solid #edf0f3}
+html[data-theme="dark"] .modal{background:#192433;border-color:#344256;box-shadow:none}html[data-theme="dark"] .modal-actions{border-color:#344256}
+@media(max-width:760px){.modal{padding:17px 15px;border-radius:10px}.modal-backdrop{margin:12px 0}.form-row{grid-template-columns:1fr;gap:0}.modal-actions{position:static;flex-wrap:wrap}.modal-actions button{flex:1}}
