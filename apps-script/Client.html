@@ -343,7 +343,7 @@
     rows.push([]);
     rows.push(["ID","Compra","Prioridade","Quantidade","Valor unitário","Total","Situação","Link","Observações"]);
     state.purchases.forEach(p=>rows.push([p.id,p.name,p.priority,p.quantity,p.value,Number(p.quantity)*Number(p.value),p.status,p.url,p.notes]));
-    const csv="\\uFEFF"+rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(";")).join("\\r\\n");
+    const csv="\uFEFF"+rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");
     const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(blob),link=document.createElement("a");
     link.href=url;link.download="relatorio-patrimonio-midia-"+new Date().toISOString().slice(0,10)+".csv";link.click();URL.revokeObjectURL(url);
