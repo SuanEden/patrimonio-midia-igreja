@@ -223,7 +223,7 @@
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
-        <td><div class="row-actions"><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
+        <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code">▦</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
   }
@@ -258,6 +258,16 @@
     $("highPriorityCount").textContent = state.purchases.filter(p => p.priority === "Alta" && p.status !== "Comprado").length;
     $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
   }
+  function renderBarChart(elementId, entries, formatter) {
+    const target = $(elementId);
+    if (!target) return;
+    const max = Math.max(1,...entries.map(entry=>Number(entry.value)||0));
+    target.innerHTML = entries.length ? entries.map(entry => {
+      const value = Number(entry.value)||0;
+      const width = value ? Math.max(2,Math.round(value/max*100)) : 0;
+      return `<div class="bar-chart-row"><div class="bar-chart-label"><span>${escapeHTML(entry.label)}</span><strong>${formatter(value)}</strong></div><div class="bar-track"><span style="width:${width}%"></span></div></div>`;
+    }).join("") : '<div class="empty-hint">Sem dados para exibir.</div>';
+  }
   function renderOverview() {
     const assets = state.assets;
     $("statTypes").textContent = assets.length;
@@ -272,8 +282,59 @@
       const count = assets.filter(a => a.condition === c).reduce((n,a) => n + Number(a.quantity),0);
       return `<div class="condition-line"><span>${c}</span><div class="track"><span style="width:${Math.round(count/total*100)}%"></span></div><b>${count}</b></div>`;
     }).join("");
+    const categories = [...new Set(assets.map(a=>a.category || "Outros"))].map(category=>({
+      label:category,value:assets.filter(a=>(a.category||"Outros")===category).reduce((sum,a)=>sum+Number(a.quantity||0),0)
+    })).sort((a,b)=>b.value-a.value);
+    renderBarChart("categoryChart",categories,value=>value+" un.");
+    const priorities = ["Alta","Média","Baixa"].map(priority=>({
+      label:priority,value:state.purchases.filter(p=>p.priority===priority && p.status!=="Comprado").reduce((sum,p)=>sum+Number(p.quantity||0)*Number(p.value||0),0)
+    }));
+    renderBarChart("priorityChart",priorities,value=>money(value));
   }
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
+  let lastAssetLink = "";
+  function assetShareUrl(id) {
+    const url = new URL(window.location.href);
+    url.hash = "asset=" + encodeURIComponent(id);
+    return url.href;
+  }
+  function openAssetCard(id) {
+    const asset = state.assets.find(item=>item.id===id);
+    if (!asset) { showToast("Equipamento não encontrado neste dispositivo."); return; }
+    lastAssetLink = assetShareUrl(id);
+    $("assetCardTitle").textContent = asset.name;
+    const fields = [
+      ["Categoria",asset.category],["Quantidade",asset.quantity+" unidade(s)"],["Patrimônio",asset.patrimony||"Não identificado"],
+      ["Conservação",asset.condition||"Não informado"],["Localização",asset.location||"Não informada"],
+      ["Aquisição",asset.acquiredAt||"Não informada"],["Fornecedor",asset.supplier||"Não informado"],
+      ["Valor de aquisição",money(asset.purchaseValue||0)],["Observações",asset.notes||"—"]
+    ];
+    $("assetCardContent").innerHTML = fields.map(([label,value])=>'<div class="asset-card-field"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("");
+    $("assetQrImage").src = "https://quickchart.io/qr?size=220&margin=1&text=" + encodeURIComponent(lastAssetLink);
+    openModal("assetCardModal");
+  }
+  function openHistory() {
+    $("historyList").textContent = "Carregando histórico…";
+    openModal("historyModal");
+    if (!(window.google && google.script && google.script.run)) { $("historyList").textContent = "Histórico disponível somente na aplicação hospedada."; return; }
+    google.script.run.withSuccessHandler(response=>{
+      if (!response || !response.ok) { $("historyList").textContent = response && response.error || "Não foi possível carregar o histórico."; return; }
+      const items=response.history||[];
+      $("historyList").innerHTML=items.length?items.map(item=>'<div class="history-row"><div><strong>Revisão '+item.revision+'</strong><small>'+escapeHTML(new Date(item.savedAt).toLocaleString("pt-BR"))+' · '+item.assetCount+' equipamentos · '+item.purchaseCount+' compras</small></div><button class="secondary-button" type="button" data-restore-revision="'+item.revision+'">Restaurar</button></div>').join(""):'<div class="empty-hint">Ainda não há versões anteriores.</div>';
+    }).withFailureHandler(()=>{$("historyList").textContent="Falha ao consultar o histórico.";}).getHistoryForApp(30);
+  }
+  function exportInventoryCsv() {
+    const rows=[["ID","Equipamento","Categoria","Quantidade","Número patrimonial","Conservação","Localização","Data de aquisição","Fornecedor","Valor de aquisição","Link","Observações"]];
+    state.assets.forEach(a=>rows.push([a.id,a.name,a.category,a.quantity,a.patrimony,a.condition,a.location,a.acquiredAt,a.supplier,a.purchaseValue,a.url,a.notes]));
+    rows.push([]);
+    rows.push(["ID","Compra","Prioridade","Quantidade","Valor unitário","Total","Situação","Link","Observações"]);
+    state.purchases.forEach(p=>rows.push([p.id,p.name,p.priority,p.quantity,p.value,Number(p.quantity)*Number(p.value),p.status,p.url,p.notes]));
+    const csv="\\uFEFF"+rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(";")).join("\\r\\n");
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="relatorio-patrimonio-midia-"+new Date().toISOString().slice(0,10)+".csv";link.click();URL.revokeObjectURL(url);
+    showToast("Relatório CSV exportado para abrir no Excel.");
+  }
   function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
   function closeModal(id) { $(id).classList.add("hidden"); document.body.style.overflow = ""; }
   function editAsset(id) {
@@ -314,6 +375,40 @@
     applyTheme(next);
   });
   $("appVersion").textContent = "VERSÃO " + APP_VERSION;
+  $("historyButton").addEventListener("click",openHistory);
+  $("exportCsvButton").addEventListener("click",exportInventoryCsv);
+  $("printReportButton").addEventListener("click",()=>window.print());
+  $("copyAssetLink").addEventListener("click",async()=>{
+    if (!lastAssetLink) return;
+    try { await navigator.clipboard.writeText(lastAssetLink); showToast("Link da ficha copiado."); }
+    catch (_) { showToast("Não foi possível copiar automaticamente. Abra o QR Code pelo celular."); }
+  });
+  $("inventoryBody").addEventListener("click",e=>{
+    const button=e.target.closest("[data-asset-card]");
+    if(button) openAssetCard(button.dataset.assetCard);
+  });
+  $("historyList").addEventListener("click",e=>{
+    const button=e.target.closest("[data-restore-revision]");
+    if(!button) return;
+    const revision=Number(button.dataset.restoreRevision);
+    if(!confirm("Restaurar a revisão "+revision+"? O estado atual será preservado no histórico antes da restauração.")) return;
+    button.disabled=true;
+    google.script.run.withSuccessHandler(response=>{
+      if(response&&response.ok){
+        syncRevision=Number(response.revision);
+        localStorage.setItem(SYNC_REVISION_KEY,String(syncRevision));
+        google.script.run.withSuccessHandler(result=>{
+          if(result&&result.ok){state=result.state;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();closeModal("historyModal");showToast("Versão restaurada com sucesso.");}
+          else showToast("Restauração concluída, mas não foi possível atualizar a tela. Recarregue a aplicação.");
+        }).getStateForApp();
+      } else {button.disabled=false;showToast(response&&response.error||"Não foi possível restaurar.");}
+    }).withFailureHandler(()=>{button.disabled=false;showToast("Falha ao restaurar a versão.");}).restoreHistoryForApp(revision,syncRevision);
+  });
+  function openHashAsset() {
+    const match=window.location.hash.match(/^#asset=(.+)$/);
+    if(match) openAssetCard(decodeURIComponent(match[1]));
+  }
+  window.addEventListener("hashchange",openHashAsset);
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
   document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
   $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
@@ -533,5 +628,6 @@
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
   render();
   loadFromCloud();
+  setTimeout(openHashAsset,0);
 })();
 </script>
