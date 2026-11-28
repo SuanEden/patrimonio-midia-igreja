@@ -43,18 +43,47 @@ Não editar ou apagar os backups.
 9. Teste desktop e celular.
 10. Só depois da homologação, atualize o endereço oficial de acesso da equipe.
 
+## Evolução implementada nesta branch
+
+### Etapa 1 — Estabilidade e segurança
+- Cliente mantém apenas uma gravação em trânsito; alterações feitas durante a gravação ficam enfileiradas para a próxima revisão.
+- O cliente não usa mais o endpoint JSONP legado para gravar.
+- A importação valida IDs, nomes, categorias, quantidades, valores e links antes de substituir o estado local.
+- O backend registra o estado anterior antes da gravação, tenta restaurá-lo em falha parcial e mantém controle otimista de revisão.
+- Histórico permite consultar versões e restaurar uma versão anterior como uma nova revisão.
+
+### Etapa 2 — Identidade visual
+- Ícones Lucide na navegação principal.
+- Novos componentes de gráficos, fichas e histórico, mantendo a identidade azul-marinho e dourada.
+- Ajustes responsivos e estilos específicos de impressão.
+
+### Etapa 3 — Dashboard gerencial
+- Gráfico de unidades por categoria.
+- Gráfico de investimento pendente por prioridade.
+- Indicadores de conservação já calculados a partir dos registros reais.
+- Os valores dos gráficos não são fixos nem demonstrativos.
+
+### Etapa 4 — Gestão patrimonial
+- Campos de localização, data de aquisição, fornecedor e valor de aquisição.
+- Ficha individual com QR Code que abre o registro na aplicação.
+- Exportação CSV compatível com Excel.
+- Relatório imprimível, que pode ser salvo como PDF pelo navegador.
+- Histórico de versões com restauração controlada.
+
 ## Limites e pendências de homologação
 
-- O código não foi implantado porque a publicação exige autorização no projeto Google Apps Script e confirmação da propriedade da planilha operacional.
-- A revisão de concorrência impede sobrescrita silenciosa por clientes atualizados. Clientes antigos que tentarem gravar via JSONP receberão erro explícito.
-- O snapshot é criado antes da escrita principal; em caso de falha parcial, a cópia fica disponível para recuperação manual. A recuperação automática ainda precisa de teste.
-- A interface ainda precisa de testes reais de navegador e de duas sessões simultâneas.
-- As etapas visuais, dashboard gerencial e funcionalidades patrimoniais (ficha, localização, QR Code, PDF/Excel) permanecem como fases posteriores e não devem ser consideradas concluídas.
+- Nenhuma publicação foi realizada; a implantação exige autorização no projeto Google Apps Script e confirmação da propriedade da planilha operacional.
+- A extensão de colunas na aba Patrimônios precisa ser conferida em uma cópia de teste antes de tocar na planilha operacional.
+- Os testes automatizados de integridade e sintaxe estão no GitHub Actions; a execução do workflow após os commits ainda precisa ser confirmada.
+- QR Code depende de serviço externo de geração de imagem (QuickChart); o QR contém somente o link da ficha com o ID do equipamento.
+- O relatório PDF é produzido pelo recurso de impressão do navegador; o CSV pode ser aberto no Excel.
+- Testes reais de navegador, mobile, duas sessões simultâneas, restauração e comparação dos dados reais continuam obrigatórios.
+- Não alterar os backups nem publicar/mesclar na main antes da homologação.
 
-## Próximas fases do produto
+## Próxima fase operacional
 
-1. Estabilidade e segurança — implementação preparada; homologação pendente.
-2. Identidade visual — padronização Lucide, tabelas, responsividade e tema.
-3. Dashboard gerencial — gráficos reais por conservação, categoria e prioridade.
-4. Gestão patrimonial — ficha individual, histórico, localização, QR Code e relatórios.
-5. Homologação — testes automatizados, navegador, mobile, sincronização e recuperação.
+1. Confirmar CI verde e corrigir falhas.
+2. Homologar em cópia de teste da planilha, com dados fictícios.
+3. Conferir os 21 tipos, 34 unidades e plano de compras vazio.
+4. Testar concorrência, backup, restauração, QR, CSV e impressão em desktop e celular.
+5. Só então preparar uma proposta separada de publicação.
