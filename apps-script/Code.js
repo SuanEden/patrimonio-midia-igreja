@@ -2,7 +2,7 @@ const SPREADSHEET_NAME = 'Patrimônio da Mídia';
 const PROP_KEY = 'PATRIMONIO_SPREADSHEET_ID';
 const REVISION_KEY = 'PATRIMONIO_DATA_REVISION';
 const SHEETS = {
-  assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações']},
+  assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','Localização','Data de aquisição','Fornecedor','Valor de aquisição']},
   purchases: {name:'Compras', headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']},
   history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON']}
 };
@@ -47,10 +47,19 @@ function saveStateForApp(data, baseRevision) {
       return {ok:false,conflict:true,revision:currentRevision,state:readState_()};
     }
     validateState_(data);
+    const previousState = readState_();
     const nextRevision = currentRevision + 1;
-    const snapshot = JSON.stringify(data);
-    appendSnapshot_(nextRevision, snapshot);
-    saveStateUnlocked_(data);
+    appendSnapshot_(currentRevision, JSON.stringify(previousState));
+    try {
+      saveStateUnlocked_(data);
+    } catch (writeError) {
+      try {
+        saveStateUnlocked_(previousState);
+        return {ok:false,error:'A gravação falhou e os dados anteriores foram restaurados: ' + String(writeError.message || writeError),rolledBack:true,revision:currentRevision};
+      } catch (rollbackError) {
+        return {ok:false,error:'Falha na gravação e também na restauração. O snapshot anterior foi preservado na aba Histórico. Erro: ' + String(writeError.message || writeError) + ' | Restauração: ' + String(rollbackError.message || rollbackError),rollbackFailed:true,revision:currentRevision};
+      }
+    }
     PropertiesService.getScriptProperties().setProperty(REVISION_KEY, String(nextRevision));
     return {ok:true,revision:nextRevision,savedAt:new Date().toISOString()};
   } catch (err) {
@@ -75,7 +84,8 @@ function saveStateUnlocked_(data) {
   const ss = getSpreadsheet_();
   writeSheet_(ss, SHEETS.assets, data.assets.map(a => [
     a.id || '', a.name || '', a.category || '', Number(a.quantity) || 1,
-    a.patrimony || '', a.condition || 'Não informado', a.url || '', a.notes || ''
+    a.patrimony || '', a.condition || 'Não informado', a.url || '', a.notes || '',
+    a.location || '', a.acquiredAt || '', a.supplier || '', Number(a.purchaseValue) || 0
   ]));
   writeSheet_(ss, SHEETS.purchases, data.purchases.map(p => [
     p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
@@ -95,6 +105,8 @@ function validateState_(data) {
     if (ids.has('a:' + a.id)) throw new Error('ID de equipamento duplicado: ' + a.id);
     ids.add('a:' + a.id);
     if (!Number.isInteger(Number(a.quantity)) || Number(a.quantity) < 1) throw new Error('Quantidade inválida em ' + a.name + '.');
+    if (a.purchaseValue !== undefined && (!Number.isFinite(Number(a.purchaseValue)) || Number(a.purchaseValue) < 0)) throw new Error('Valor de aquisição inválido em ' + a.name + '.');
+    if (a.acquiredAt && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(a.acquiredAt))) throw new Error('Data de aquisição inválida em ' + a.name + '.');
   });
   data.purchases.forEach((p, i) => {
     if (!p || typeof p !== 'object' || !String(p.id || '').trim() || !String(p.name || '').trim()) {
@@ -114,7 +126,8 @@ function readState_() {
     assets: readSheet_(ss, SHEETS.assets).map(r => ({
       id:String(r[0]), name:String(r[1]), category:String(r[2]), quantity:Number(r[3]) || 1,
       patrimony:String(r[4] || ''), condition:String(r[5] || 'Não informado'),
-      url:String(r[6] || ''), notes:String(r[7] || '')
+      url:String(r[6] || ''), notes:String(r[7] || ''), location:String(r[8] || ''),
+      acquiredAt:String(r[9] || ''), supplier:String(r[10] || ''), purchaseValue:Number(r[11]) || 0
     })),
     purchases: readSheet_(ss, SHEETS.purchases).map(r => ({
       id:String(r[0]), name:String(r[1]), priority:String(r[2] || 'Média'),
@@ -139,6 +152,10 @@ function getSpreadsheet_() {
       sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);
       sh.setFrozenRows(1);
       sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');
+    } else {
+      const existing = sh.getRange(1,1,1,spec.headers.length).getValues()[0];
+      const merged = spec.headers.map((header,index) => existing[index] || header);
+      sh.getRange(1,1,1,spec.headers.length).setValues([merged]);
     }
   });
   const first = ss.getSheets()[0];
@@ -180,6 +197,53 @@ function output_(value, callback) {
     return ContentService.createTextOutput(callback + '(' + payload + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
   return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+/** Retorna versões anteriores sem expor o JSON completo ao cliente. */
+function getHistoryForApp(limit) {
+  try {
+    const ss = getSpreadsheet_();
+    const sh = ss.getSheetByName(SHEETS.history.name);
+    if (!sh || sh.getLastRow() < 2) return {ok:true,history:[]};
+    const count = Math.min(Math.max(Number(limit) || 20,1),50,sh.getLastRow()-1);
+    const start = sh.getLastRow() - count + 1;
+    const rows = sh.getRange(start,1,count,3).getValues();
+    return {ok:true,history:rows.reverse().map(r => {
+      let snapshot = {};
+      try { snapshot = JSON.parse(String(r[2] || '{}')); } catch (_) {}
+      return {revision:Number(r[0]),savedAt:r[1] instanceof Date ? r[1].toISOString() : String(r[1]),assetCount:Array.isArray(snapshot.assets)?snapshot.assets.length:0,purchaseCount:Array.isArray(snapshot.purchases)?snapshot.purchases.length:0};
+    })};
+  } catch (err) { return {ok:false,error:String(err.message || err)}; }
+}
+
+/** Restaura um snapshot somente se o dispositivo ainda estiver na revisão atual. */
+function restoreHistoryForApp(targetRevision, baseRevision) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const currentRevision = getRevision_();
+    if (Number(baseRevision) !== currentRevision) return {ok:false,conflict:true,revision:currentRevision,state:readState_()};
+    const ss = getSpreadsheet_(), sh = ss.getSheetByName(SHEETS.history.name);
+    if (!sh || sh.getLastRow() < 2) throw new Error('Não há histórico disponível.');
+    const rows = sh.getRange(2,1,sh.getLastRow()-1,3).getValues();
+    const row = rows.find(r => Number(r[0]) === Number(targetRevision));
+    if (!row) throw new Error('A versão solicitada não está mais disponível.');
+    const target = JSON.parse(String(row[2] || '{}'));
+    validateState_(target);
+    const previous = readState_();
+    appendSnapshot_(currentRevision, JSON.stringify(previous));
+    try { saveStateUnlocked_(target); }
+    catch (writeError) {
+      try { saveStateUnlocked_(previous); }
+      catch (rollbackError) { throw new Error('Restauração falhou e rollback também falhou. Snapshot atual preservado. ' + String(rollbackError.message || rollbackError)); }
+      throw new Error('Restauração cancelada; os dados atuais foram recuperados. ' + String(writeError.message || writeError));
+    }
+    const nextRevision = currentRevision + 1;
+    PropertiesService.getScriptProperties().setProperty(REVISION_KEY,String(nextRevision));
+    return {ok:true,revision:nextRevision};
+  } catch (err) { return {ok:false,error:String(err.message || err)}; }
+  finally { lock.releaseLock(); }
 }
 
 function testConnection() {
