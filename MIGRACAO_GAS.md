@@ -108,3 +108,11 @@ A validação automatizada precisa ser executada após este commit. Homologaçã
 - O dashboard mostra uma lista de equipamentos danificados ou em manutenção.
 - Conflitos mostram resumo das duas versões, permitem baixar cópias e exigem escolha explícita para manter local ou adotar nuvem.
 - Novas alterações locais ficam protegidas enquanto o conflito não for resolvido.
+
+### Modelo patrimonial híbrido — 28/11/2026
+- Cada tipo patrimonial escolhe entre controle agrupado ou individual.
+- Itens agrupados mantêm quantidade e dados gerais, adequados a cabos, conectores e acessórios.
+- Itens individuais possuem registros por unidade: ID interno, etiqueta, número patrimonial, série, conservação, localização, aquisição, fornecedor, valor e observações.
+- A persistência individual usa aba separada "Unidades patrimoniais"; a aba Patrimônios recebe apenas a coluna Controle. Os registros legados são interpretados como agrupados por padrão.
+- Os 21 tipos e 34 unidades iniciais permanecem agrupados até classificação consciente pela equipe.
+- Nenhum número patrimonial, serial, localização ou valor individual é inventado.
