@@ -79,3 +79,8 @@ Versão de interface: **1.3.0**.
 - Modelo híbrido (v1.4.0): itens podem ser agrupados ou rastreados individualmente. Equipamentos individuais recebem ficha própria com patrimônio, número de série, conservação, localização, aquisição, fornecedor, valor e observações.
 - A persistência das unidades ocorre em aba separada "Unidades patrimoniais", preservando a estrutura e os registros históricos da relação agrupada original.
 - Os 21 tipos e 34 unidades da relação inicial continuam agrupados até que a equipe escolha quais devem ser individualizados; nenhuma unidade antiga recebe número patrimonial ou série inventados.
+
+- QR Code por unidade: além da ficha do tipo patrimonial, cada unidade individual possui QR Code e link próprios para abrir sua ficha diretamente.
+- Busca do inventário também encontra patrimônio, número de série e localização das unidades.
+- A conservação individual alimenta os alertas do dashboard; quantidades individuais não podem ser alteradas por edição rápida, somente pela gestão das fichas.
+- Reduções de quantidade e retorno ao controle agrupado exigem confirmação; as versões anteriores permanecem recuperáveis pelo histórico.
