@@ -1,3 +1,4 @@
+// Backend do inventário e plano de compras — sincronizado pelo GitHub Actions.
 const SPREADSHEET_NAME='Patrimônio da Mídia';
 const PROP_KEY='PATRIMONIO_SPREADSHEET_ID';
 const SHEETS={
