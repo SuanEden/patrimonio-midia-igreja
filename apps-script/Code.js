@@ -1,60 +1,190 @@
-const SPREADSHEET_NAME='Patrimônio da Mídia';
-const PROP_KEY='PATRIMONIO_SPREADSHEET_ID';
-const SHEETS={
- assets:{name:'Patrimônios',headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações']},
- purchases:{name:'Compras',headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']}
+const SPREADSHEET_NAME = 'Patrimônio da Mídia';
+const PROP_KEY = 'PATRIMONIO_SPREADSHEET_ID';
+const REVISION_KEY = 'PATRIMONIO_DATA_REVISION';
+const SHEETS = {
+  assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações']},
+  purchases: {name:'Compras', headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']},
+  history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON']}
 };
-function doGet(e){
- const p=e&&e.parameter||{},cb=p.callback;
- let result;
- try{
-  if(p.action==='save'){
-   const data=JSON.parse(decodeURIComponent(p.data||''));
-   saveState_(data);
-   result={ok:true,savedAt:new Date().toISOString()};
-  }else result={ok:true,state:readState_()};
- }catch(err){result={ok:false,error:String(err.message||err)};}
- const payload=JSON.stringify(result);
- if(cb&&/^[A-Za-z_$][0-9A-Za-z_$.]*$/.test(cb))return ContentService.createTextOutput(cb+'('+payload+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
- return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
-}
-function saveState_(data){
- if(!Array.isArray(data.assets)||!Array.isArray(data.purchases))throw new Error('Estrutura inválida.');
- const lock=LockService.getScriptLock();lock.waitLock(20000);
- try{
-  const ss=getSpreadsheet_();
-  writeSheet_(ss,SHEETS.assets,data.assets.map(a=>[a.id||'',a.name||'',a.category||'',Number(a.quantity)||1,a.patrimony||'',a.condition||'Não informado',a.url||'',a.notes||'']));
-  writeSheet_(ss,SHEETS.purchases,data.purchases.map(p=>[p.id||'',p.name||'',p.priority||'Média',Number(p.quantity)||1,Number(p.value)||0,p.status||'Pendente',p.url||'',p.notes||'']));
- }finally{lock.releaseLock();}
-}
-function doPost(e){
- try{
-  const raw=e&&e.postData&&e.postData.contents;if(!raw)throw new Error('Corpo vazio.');
-  saveState_(JSON.parse(raw));
-  return jsonOutput_({ok:true,savedAt:new Date().toISOString()});
- }catch(err){return jsonOutput_({ok:false,error:String(err.message||err)});}
+
+function doGet(e) {
+  const p = e && e.parameter || {};
+  if (p.action === 'save') {
+    try {
+      const data = JSON.parse(decodeURIComponent(p.data || ''));
+      saveState_(data);
+      return output_( {ok:true, savedAt:new Date().toISOString()} , p.callback);
+    } catch (err) {
+      return output_({ok:false,error:String(err.message || err)}, p.callback);
+    }
+  }
+  // Compatibilidade com o frontend legado: chamadas JSONP continuam recebendo dados.
+  if (p.callback) {
+    try { return output_({ok:true,state:readState_(),revision:getRevision_()}, p.callback); }
+    catch (err) { return output_({ok:false,error:String(err.message || err)}, p.callback); }
+  }
+  return HtmlService.createTemplateFromFile('index').evaluate()
+    .setTitle('Patrimônio da Mídia')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-function readState_(){
- const ss=getSpreadsheet_();
- return {
-  assets:readSheet_(ss,SHEETS.assets).map(r=>({id:String(r[0]),name:String(r[1]),category:String(r[2]),quantity:Number(r[3])||1,patrimony:String(r[4]||''),condition:String(r[5]||'Não informado'),url:String(r[6]||''),notes:String(r[7]||'')})),
-  purchases:readSheet_(ss,SHEETS.purchases).map(r=>({id:String(r[0]),name:String(r[1]),priority:String(r[2]||'Média'),quantity:Number(r[3])||1,value:Number(r[4])||0,status:String(r[5]||'Pendente'),url:String(r[6]||''),notes:String(r[7]||'')}))
- };
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
-function getSpreadsheet_(){
- const props=PropertiesService.getScriptProperties();let id=props.getProperty(PROP_KEY),ss=null;
- if(id){try{ss=SpreadsheetApp.openById(id);}catch(err){ss=null;}}
- if(!ss){ss=SpreadsheetApp.create(SPREADSHEET_NAME);props.setProperty(PROP_KEY,ss.getId());}
- Object.keys(SHEETS).forEach(k=>{const spec=SHEETS[k];let sh=ss.getSheetByName(spec.name);if(!sh)sh=ss.insertSheet(spec.name);if(sh.getLastRow()===0){sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);sh.setFrozenRows(1);sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');}});
- const first=ss.getSheets()[0];if(['Página1','Sheet1'].includes(first.getName())&&ss.getSheets().length>1)ss.deleteSheet(first);
- return ss;
+
+function getStateForApp() {
+  try {
+    return {ok:true,state:readState_(),revision:getRevision_()};
+  } catch (err) {
+    return {ok:false,error:String(err.message || err)};
+  }
 }
-function writeSheet_(ss,spec,rows){
- const sh=ss.getSheetByName(spec.name);sh.clearContents();sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);
- if(rows.length)sh.getRange(2,1,rows.length,spec.headers.length).setValues(rows);
- sh.setFrozenRows(1);sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');sh.autoResizeColumns(1,spec.headers.length);
+
+/**
+ * Salva somente se a revisão-base do cliente ainda for a revisão atual.
+ * Um segundo dispositivo com dados antigos recebe conflito e não sobrescreve a nuvem.
+ */
+function saveStateForApp(data, baseRevision) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const currentRevision = getRevision_();
+    if (Number(baseRevision) !== currentRevision) {
+      return {ok:false,conflict:true,revision:currentRevision,state:readState_()};
+    }
+    validateState_(data);
+    const nextRevision = currentRevision + 1;
+    const snapshot = JSON.stringify(data);
+    appendSnapshot_(nextRevision, snapshot);
+    saveState_(data);
+    PropertiesService.getScriptProperties().setProperty(REVISION_KEY, String(nextRevision));
+    return {ok:true,revision:nextRevision,savedAt:new Date().toISOString()};
+  } catch (err) {
+    return {ok:false,error:String(err.message || err)};
+  } finally {
+    lock.releaseLock();
+  }
 }
-function readSheet_(ss,spec){const sh=ss.getSheetByName(spec.name);return !sh||sh.getLastRow()<2?[]:sh.getRange(2,1,sh.getLastRow()-1,spec.headers.length).getValues();}
-function jsonOutput_(v){return ContentService.createTextOutput(JSON.stringify(v)).setMimeType(ContentService.MimeType.JSON);}
-function testConnection(){const ss=getSpreadsheet_();Logger.log('Planilha: '+ss.getUrl());Logger.log('Abas: '+ss.getSheets().map(s=>s.getName()).join(', '));}
+
+function saveState_(data) {
+  validateState_(data);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = getSpreadsheet_();
+    writeSheet_(ss, SHEETS.assets, data.assets.map(a => [
+      a.id || '', a.name || '', a.category || '', Number(a.quantity) || 1,
+      a.patrimony || '', a.condition || 'Não informado', a.url || '', a.notes || ''
+    ]));
+    writeSheet_(ss, SHEETS.purchases, data.purchases.map(p => [
+      p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
+      Number(p.value) || 0, p.status || 'Pendente', p.url || '', p.notes || ''
+    ]));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function validateState_(data) {
+  if (!data || !Array.isArray(data.assets) || !Array.isArray(data.purchases)) {
+    throw new Error('Estrutura de dados inválida.');
+  }
+  const ids = new Set();
+  data.assets.forEach((a, i) => {
+    if (!a || typeof a !== 'object' || !String(a.id || '').trim() || !String(a.name || '').trim()) {
+      throw new Error('Equipamento inválido na posição ' + (i + 1) + '.');
+    }
+    if (ids.has('a:' + a.id)) throw new Error('ID de equipamento duplicado: ' + a.id);
+    ids.add('a:' + a.id);
+    if (!Number.isInteger(Number(a.quantity)) || Number(a.quantity) < 1) throw new Error('Quantidade inválida em ' + a.name + '.');
+  });
+  data.purchases.forEach((p, i) => {
+    if (!p || typeof p !== 'object' || !String(p.id || '').trim() || !String(p.name || '').trim()) {
+      throw new Error('Compra inválida na posição ' + (i + 1) + '.');
+    }
+    if (ids.has('p:' + p.id)) throw new Error('ID de compra duplicado: ' + p.id);
+    ids.add('p:' + p.id);
+    if (!Number.isInteger(Number(p.quantity)) || Number(p.quantity) < 1 || !Number.isFinite(Number(p.value)) || Number(p.value) < 0) {
+      throw new Error('Quantidade ou valor inválido em ' + p.name + '.');
+    }
+  });
+}
+
+function readState_() {
+  const ss = getSpreadsheet_();
+  return {
+    assets: readSheet_(ss, SHEETS.assets).map(r => ({
+      id:String(r[0]), name:String(r[1]), category:String(r[2]), quantity:Number(r[3]) || 1,
+      patrimony:String(r[4] || ''), condition:String(r[5] || 'Não informado'),
+      url:String(r[6] || ''), notes:String(r[7] || '')
+    })),
+    purchases: readSheet_(ss, SHEETS.purchases).map(r => ({
+      id:String(r[0]), name:String(r[1]), priority:String(r[2] || 'Média'),
+      quantity:Number(r[3]) || 1, value:Number(r[4]) || 0, status:String(r[5] || 'Pendente'),
+      url:String(r[6] || ''), notes:String(r[7] || '')
+    }))
+  };
+}
+
+function getSpreadsheet_() {
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty(PROP_KEY), ss = null;
+  if (id) { try { ss = SpreadsheetApp.openById(id); } catch (err) { ss = null; } }
+  if (!ss) { ss = SpreadsheetApp.create(SPREADSHEET_NAME); props.setProperty(PROP_KEY, ss.getId()); }
+  Object.keys(SHEETS).forEach(key => {
+    const spec = SHEETS[key];
+    let sh = ss.getSheetByName(spec.name);
+    if (!sh) sh = ss.insertSheet(spec.name);
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);
+      sh.setFrozenRows(1);
+      sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');
+    }
+  });
+  const first = ss.getSheets()[0];
+  if (['Página1','Sheet1'].includes(first.getName()) && ss.getSheets().length > 1) ss.deleteSheet(first);
+  return ss;
+}
+
+function writeSheet_(ss, spec, rows) {
+  const sh = ss.getSheetByName(spec.name);
+  const oldLast = sh.getLastRow();
+  sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);
+  if (rows.length) sh.getRange(2,1,rows.length,spec.headers.length).setValues(rows);
+  if (oldLast > rows.length + 1) sh.getRange(rows.length + 2,1,oldLast - rows.length - 1,spec.headers.length).clearContent();
+  sh.setFrozenRows(1);
+  sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');
+  sh.autoResizeColumns(1,spec.headers.length);
+}
+
+function readSheet_(ss, spec) {
+  const sh = ss.getSheetByName(spec.name);
+  return !sh || sh.getLastRow() < 2 ? [] : sh.getRange(2,1,sh.getLastRow()-1,spec.headers.length).getValues();
+}
+
+function getRevision_() {
+  return Number(PropertiesService.getScriptProperties().getProperty(REVISION_KEY) || 0);
+}
+
+function appendSnapshot_(revision, snapshot) {
+  const ss = getSpreadsheet_(), sh = ss.getSheetByName(SHEETS.history.name);
+  sh.appendRow([revision, new Date(), snapshot]);
+  const maxSnapshots = 50;
+  const last = sh.getLastRow();
+  if (last > maxSnapshots + 1) sh.deleteRows(2, last - maxSnapshots - 1);
+}
+
+function output_(value, callback) {
+  const payload = JSON.stringify(value);
+  if (callback && /^[A-Za-z_$][0-9A-Za-z_$.]*$/.test(callback)) {
+    return ContentService.createTextOutput(callback + '(' + payload + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
+}
+
+function testConnection() {
+  const ss = getSpreadsheet_();
+  Logger.log('Planilha: ' + ss.getUrl());
+  Logger.log('Abas: ' + ss.getSheets().map(s => s.getName()).join(', '));
+  Logger.log('Revisão: ' + getRevision_());
+}
