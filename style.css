@@ -360,3 +360,50 @@ html[data-theme="dark"] .main-footer { border-color:#2b3747!important; }
   padding-top: 6px;
   padding-bottom: 6px;
 }
+
+/* Compartilhamento e cópia para WhatsApp — versão 1.2.0 */
+.share-button{border:1px solid #8eabb9;background:#fff;color:#004561;border-radius:7px;padding:10px 13px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.share-button:hover{border-color:#ef5a1f;color:#b84217;background:#fffaf7}
+.share-button span{font-size:16px}
+.share-modal{width:min(620px,100%);max-height:90vh;overflow:auto}
+.share-intro{margin:6px 0 0;color:#60717b;font-size:12px;line-height:1.5}
+.share-section{border:1px solid #d9e3e8;border-radius:12px;padding:16px;margin-top:14px;background:#fff}
+.share-section-heading{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+.share-section-heading strong{display:block;color:#004561;font-size:13px}
+.share-section-heading small{display:block;color:#60717b;font-size:11px;line-height:1.45;margin-top:3px}
+.share-section-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:9px;background:#eaf4f8;color:#004561;font-size:21px;flex:none}
+.share-copy-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.share-action-button{min-height:42px;border:1px solid #c8d8df;border-radius:8px;background:#fff;color:#294b5a;padding:10px 12px;font-size:12px;font-weight:700}
+.share-action-button:hover{border-color:#ef5a1f;color:#a33d16;background:#fffaf7}
+.share-action-primary{background:#004561;color:#fff;border-color:#004561}
+.share-action-primary:hover{background:#075875;color:#fff;border-color:#075875}
+#copyAllListsButton{grid-column:1/-1}
+.share-link-row{display:flex;gap:8px}
+.share-link-row input{min-width:0;flex:1;font-size:12px;background:#f5f8fa}
+.share-qr-wrap{display:flex;align-items:center;gap:18px;margin-top:15px;padding:14px;background:#f5f8fa;border-radius:10px}
+#shareQrCode{width:212px;height:212px;display:grid;place-items:center;background:#fff;border:1px solid #e0e8ec;border-radius:8px;flex:none;padding:7px}
+#shareQrCode img,#shareQrCode canvas{display:block;max-width:196px;max-height:196px}
+#shareQrCode.qr-unavailable{font-size:11px;color:#8b4b38;text-align:center;padding:15px}
+.share-qr-wrap p{font-size:12px;color:#536a74;line-height:1.55;margin:0}
+.share-security-note{font-size:10px;color:#6c7e87;line-height:1.5;margin:12px 2px 0}
+html[data-theme="dark"] .share-button{background:#1b293a;color:#e5ebf2;border-color:#46566a}
+html[data-theme="dark"] .share-modal,html[data-theme="dark"] .share-section{background:#192433;color:#e5ebf2;border-color:#344256}
+html[data-theme="dark"] .share-section-heading strong{color:#f0d39c}
+html[data-theme="dark"] .share-section-heading small,html[data-theme="dark"] .share-intro,html[data-theme="dark"] .share-qr-wrap p,html[data-theme="dark"] .share-security-note{color:#b1bdcc}
+html[data-theme="dark"] .share-section-icon{background:#263d54;color:#f0d39c}
+html[data-theme="dark"] .share-action-button{background:#253448;color:#e5ebf2;border-color:#46566a}
+html[data-theme="dark"] .share-action-primary{background:#075875;color:#fff;border-color:#075875}
+html[data-theme="dark"] .share-link-row input,html[data-theme="dark"] .share-qr-wrap{background:#111c2a;color:#e5ebf2;border-color:#344256}
+@media(max-width:760px){
+  .share-button{min-height:40px;padding:8px 10px;font-size:0}
+  .share-button span{font-size:18px}
+  .share-modal{width:min(560px,100%);max-height:88dvh;min-height:0;border-radius:16px;padding:18px 15px;overflow:auto}
+  #shareModal.modal-backdrop{align-items:center;padding:12px;background:#07101dcc}
+  .share-section{padding:13px;margin-top:11px}
+  .share-copy-actions{grid-template-columns:1fr}
+  #copyAllListsButton{grid-column:auto}
+  .share-link-row{flex-direction:column}
+  .share-link-row .share-action-button{width:100%}
+  .share-qr-wrap{flex-direction:column;text-align:center;gap:10px}
+  #shareQrCode{width:212px;height:212px}
+}
