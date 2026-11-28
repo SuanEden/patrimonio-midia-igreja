@@ -106,7 +106,7 @@ function validateState_(data) {
     ids.add('a:' + a.id);
     if (!Number.isInteger(Number(a.quantity)) || Number(a.quantity) < 1) throw new Error('Quantidade inválida em ' + a.name + '.');
     if (a.purchaseValue !== undefined && (!Number.isFinite(Number(a.purchaseValue)) || Number(a.purchaseValue) < 0)) throw new Error('Valor de aquisição inválido em ' + a.name + '.');
-    if (a.acquiredAt && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(a.acquiredAt))) throw new Error('Data de aquisição inválida em ' + a.name + '.');
+    if (a.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(a.acquiredAt))) throw new Error('Data de aquisição inválida em ' + a.name + '.');
   });
   data.purchases.forEach((p, i) => {
     if (!p || typeof p !== 'object' || !String(p.id || '').trim() || !String(p.name || '').trim()) {
