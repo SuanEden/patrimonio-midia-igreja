@@ -48,6 +48,14 @@ A implantação exige autorização da conta Google proprietária do projeto. N�
 
 Foram localizadas duas cópias independentes intituladas **BACKUP — Patrimônio da Mídia — 2026-11-28 (pré-migração)**. Ambas contêm 21 tipos de equipamentos e 34 unidades, com o plano de compras vazio. A planilha operacional **Patrimônio da Mídia** apresenta os mesmos registros no conteúdo exportado. Mantenha essas cópias preservadas; não as sobrescreva.
 
-## Estado das funcionalidades
+## Funcionalidades em desenvolvimento nesta branch
 
-A migração de hospedagem e os recursos gerenciais são entregas separadas. Consulte `MIGRACAO_GAS.md` para distinguir código preparado, testes pendentes e publicação.
+- Sincronização por revisão otimista com serialização de gravações no cliente.
+- Snapshots anteriores à gravação, rollback em falha parcial e restauração de versões.
+- Validação de integridade no backend e antes de importar backups.
+- Campos de localização e dados de aquisição dos equipamentos.
+- Gráficos calculados com os registros reais de conservação, categoria e compras.
+- Ficha patrimonial com QR Code, exportação CSV compatível com Excel e impressão para PDF.
+- Histórico de versões e restauração controlada.
+
+Os recursos desta branch ainda precisam de homologação em uma cópia de teste. Consulte `MIGRACAO_GAS.md` para separar implementação, validação e publicação.
