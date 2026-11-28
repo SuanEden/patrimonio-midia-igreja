@@ -67,14 +67,29 @@
     }
   }
   function syncToCloud() {
-    document.querySelector(".save-state").innerHTML = "<i></i> Enviando para Google Sheets…";
-    fetch(API_URL, {method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(state)})
-      .then(() => { document.querySelector(".save-state").innerHTML = "<i></i> Enviado ao Google Sheets"; })
-      .catch(error => {
-        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao enviar à nuvem";
-        console.error(error);
-        showToast("Não foi possível sincronizar. Os dados continuam salvos neste dispositivo.");
-      });
+    const callback = "midiaSave_" + Date.now();
+    document.querySelector(".save-state").innerHTML = "<i></i> Salvando no Google Sheets…";
+    window[callback] = response => {
+      delete window[callback];
+      const tag = document.getElementById(callback);
+      if (tag) tag.remove();
+      if (response && response.ok) {
+        document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
+      } else {
+        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
+        showToast("Falha ao salvar na planilha: " + (response && response.error ? response.error : "resposta inválida"));
+      }
+    };
+    const tag = document.createElement("script");
+    tag.id = callback;
+    tag.onerror = () => {
+      delete window[callback];
+      tag.remove();
+      document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
+      showToast("Não foi possível conectar ao Google Sheets. Os dados continuam neste dispositivo.");
+    };
+    tag.src = API_URL + "?action=save&data=" + encodeURIComponent(JSON.stringify(state)) + "&callback=" + callback;
+    document.head.appendChild(tag);
   }
   function loadFromCloud() {
     const callback = "midiaCloud_" + Date.now();
