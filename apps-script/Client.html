@@ -367,10 +367,13 @@
       label:priority,value:state.purchases.filter(p=>p.priority===priority && p.status!=="Comprado").reduce((sum,p)=>sum+Number(p.quantity||0)*Number(p.value||0),0)
     }));
     renderBarChart("priorityChart",priorities,value=>money(value));
-    const attention=assets.filter(a=>["Danificado","Em manutenção"].includes(a.condition));
-    $("attentionCount").textContent=attention.length+" "+(attention.length===1?"tipo":"tipos");
+    const attention=assets.flatMap(a=>{
+      if(a.trackingMode==="individual")return (a.units||[]).filter(u=>["Danificado","Em manutenção"].includes(u.condition)).map(u=>({name:a.name+" · Unidade "+u.label,condition:u.condition,quantity:1,location:u.location||"Localização não informada"}));
+      return ["Danificado","Em manutenção"].includes(a.condition)?[{name:a.name,condition:a.condition,quantity:a.quantity,location:a.location||"Localização não informada"}]:[];
+    });
+    $("attentionCount").textContent=attention.length+" "+(attention.length===1?"registro":"registros");
     $("attentionList").innerHTML=attention.length?attention.map(a=>
-      '<article class="attention-row"><span class="attention-status '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'"><i data-lucide="'+(a.condition==="Danificado"?"alert-triangle":"wrench")+'"></i></span><div class="attention-details"><strong>'+escapeHTML(a.name)+'</strong><small>'+Number(a.quantity)+' unidade(s) · '+escapeHTML(a.location||"Localização não informada")+'</small></div><span class="attention-badge '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'">'+escapeHTML(a.condition)+'</span></article>'
+      '<article class="attention-row"><span class="attention-status '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'"><i data-lucide="'+(a.condition==="Danificado"?"alert-triangle":"wrench")+'"></i></span><div class="attention-details"><strong>'+escapeHTML(a.name)+'</strong><small>'+Number(a.quantity)+' unidade(s) · '+escapeHTML(a.location)+'</small></div><span class="attention-badge '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'">'+escapeHTML(a.condition)+'</span></article>'
     ).join(""):'<div class="attention-empty"><i data-lucide="check-circle-2"></i><span>Nenhum equipamento danificado ou em manutenção.</span></div>';
     renderIcons();
   }
