@@ -588,7 +588,7 @@
         if (kind === "equipamentos") {
           if (!String(item.category || "").trim()) throw new Error("Categoria ausente em " + item.name + ".");
           if (item.purchaseValue !== undefined && (!Number.isFinite(Number(item.purchaseValue)) || Number(item.purchaseValue) < 0)) throw new Error("Valor de aquisição inválido em " + item.name + ".");
-          if (item.acquiredAt && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.acquiredAt))) throw new Error("Data de aquisição inválida em " + item.name + ".");
+          if (item.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(item.acquiredAt))) throw new Error("Data de aquisição inválida em " + item.name + ".");
         } else if (!Number.isFinite(Number(item.value)) || Number(item.value) < 0) throw new Error("Valor inválido em " + item.name + ".");
         if (item.url && !safeUrl(item.url)) throw new Error("Link inválido em " + item.name + ".");
       });
