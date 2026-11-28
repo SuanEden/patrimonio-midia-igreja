@@ -425,3 +425,8 @@ html[data-theme="dark"] .share-link-row input,html[data-theme="dark"] .share-qr-
  .page-heading-actions{width:100%;display:flex!important;flex-direction:row;justify-content:stretch;gap:8px}
  .page-heading-actions button{display:inline-flex!important;flex:1 1 0;width:auto!important;min-width:0;min-height:46px;justify-content:center;padding:9px 8px;font-size:12px}
 }
+
+/* Marca visual do cabeçalho lateral */
+.brand{padding:0 2px 36px;min-height:82px;display:flex;align-items:flex-start}
+.brand img{display:block;width:min(100%,205px);height:auto;max-height:72px;object-fit:contain;object-position:left center}
+@media(max-width:760px){.brand{padding-bottom:26px}.brand img{width:190px;max-height:66px}}
