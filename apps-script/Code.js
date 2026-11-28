@@ -66,7 +66,7 @@ function saveStateForApp(data, baseRevision) {
         return {ok:false,error:'Falha na gravação e também na restauração. O snapshot anterior foi preservado na aba Histórico. Erro: ' + String(writeError.message || writeError) + ' | Restauração: ' + String(rollbackError.message || rollbackError),rollbackFailed:true,revision:currentRevision};
       }
     }
-    return {ok:true,revision:nextRevision,savedAt:new Date().toISOString()};
+    return {ok:true,revision:nextRevision,savedAt:new Date().toISOString(),state:readState_()};
   } catch (err) {
     return {ok:false,error:String(err.message || err)};
   } finally {
@@ -97,11 +97,6 @@ function saveStateUnlocked_(data) {
   writeSheet_(ss, SHEETS.purchases, data.purchases.map(p => [
     p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
     Number(p.value) || 0, p.status || 'Pendente', p.url || '', p.notes || ''
-  ]));
-  writeSheet_(ss, SHEETS.movements, (data.movements || []).map(m => [
-    m.id || '', m.createdAt || '', m.effectiveDate || '', m.targetType || '', m.assetId || '', m.unitId || '',
-    m.equipmentName || '', Number(m.quantity) || 1, m.fromLocation || '', m.toLocation || '',
-    m.responsible || '', m.loggedBy || '', m.notes || ''
   ]));
   writeSheet_(ss, SHEETS.movements, (data.movements || []).map(m => [
     m.id || '', m.createdAt || '', m.effectiveDate || '', m.targetType || '', m.assetId || '', m.unitId || '',
