@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#004561">
+  <title>Patrimônio da Mídia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    <?!= include('Styles'); ?>
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div><strong>MÍDIA</strong><span>GESTÃO PATRIMONIAL</span></div>
+      </div>
+      <div class="side-label">GESTÃO</div>
+      <nav class="nav">
+        <button class="nav-link active" data-view="overview"><span class="nav-icon"><i data-lucide="layout-dashboard"></i></span> Visão geral</button>
+        <button class="nav-link" data-view="inventory"><span class="nav-icon"><i data-lucide="package"></i></span> Inventário <span class="nav-count" id="inventoryNavCount">0</span></button>
+        <button class="nav-link" data-view="purchases"><span class="nav-icon"><i data-lucide="shopping-cart"></i></span> Plano de compras <span class="nav-count" id="purchaseNavCount">0</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="side-note"><span class="status-dot"></span><div><strong>Dados neste dispositivo</strong><small>Salvamento automático ativo</small></div></div>
+        <button class="nav-link" id="backupButton"><span class="nav-icon"><i data-lucide="download"></i></span> Exportar backup</button>
+        <label class="nav-link import-label"><span class="nav-icon"><i data-lucide="upload"></i></span> Importar backup<input type="file" id="importFile" accept="application/json"></label>
+      </div>
+      <div class="sidebar-footer">CONTROLE INTERNO · MÍDIA</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Abrir menu"><i data-lucide="menu"></i></button>
+        <div class="breadcrumb">Mídia <span>/</span> <strong id="breadcrumbCurrent">Visão geral</strong></div>
+        <div class="top-actions">
+          <button class="theme-button" id="historyButton" type="button" title="Histórico de versões"><i data-lucide="history"></i> <span>Histórico</span></button>
+          <span class="save-state"><i></i> Salvo neste dispositivo</span>
+          <button class="theme-button" id="themeToggle" type="button" aria-label="Ativar tema escuro" title="Tema escuro"><i data-lucide="moon"></i> <span>Tema escuro</span></button>
+          <button class="presentation-button" id="presentationButton"><i data-lucide="presentation"></i> Modo apresentação</button>
+        </div>
+      </header>
+
+      <section class="sync-conflict-banner" id="syncConflictBanner" hidden aria-live="polite" aria-labelledby="syncConflictTitle">
+        <div class="sync-conflict-copy">
+          <span class="sync-conflict-icon"><i data-lucide="alert-triangle"></i></span>
+          <div><strong id="syncConflictTitle">Sincronização em conflito</strong><p id="syncConflictMessage">Há versões diferentes entre este dispositivo e a nuvem. Nenhuma delas foi descartada.</p></div>
+        </div>
+        <div class="sync-conflict-actions">
+          <button class="secondary-button" type="button" id="downloadLocalConflict"><i data-lucide="download"></i> Backup deste dispositivo</button>
+          <button class="secondary-button" type="button" id="downloadRemoteConflict"><i data-lucide="cloud-download"></i> Backup da nuvem</button>
+          <button class="secondary-button" type="button" id="useRemoteConflict">Usar versão da nuvem</button>
+          <button class="primary-button" type="button" id="keepLocalConflict">Manter e enviar versão local</button>
+        </div>
+      </section>
+
+      <section class="view active" id="view-overview">
+        <div class="page-heading">
+          <div><div class="eyebrow">CONTROLE PATRIMONIAL</div><h1>Visão geral</h1><p>A estrutura atual dos equipamentos e as necessidades de investimento da mídia.</p></div>
+          <div class="date-chip"><span class="gold-dot"></span> PAINEL DE GESTÃO</div>
+        </div>
+        <div class="welcome-panel">
+          <div class="welcome-copy"><span class="eyebrow light">MÍDIA · CONTROLE E PLANEJAMENTO</span><h2>Organização hoje.<br><em>Planejamento para amanhã.</em></h2><p>Um panorama do que temos, do que precisa ser identificado e do que ainda precisamos adquirir.</p></div>
+          <div class="welcome-seal"><span>GESTÃO</span><strong>M</strong><span>MÍDIA</span></div>
+          <div class="welcome-line"></div>
+        </div>
+        <div class="section-title"><div><h2>Resumo do inventário</h2><p>Indicadores atualizados conforme os cadastros.</p></div><button class="text-action" data-go="inventory">Ver inventário <span>→</span></button></div>
+        <div class="stats-grid">
+          <article class="stat-card"><div class="stat-top"><span>ITENS CADASTRADOS</span><span class="stat-icon">▤</span></div><strong id="statTypes">0</strong><small>Tipos de equipamentos</small></article>
+          <article class="stat-card"><div class="stat-top"><span>UNIDADES NO TOTAL</span><span class="stat-icon">▦</span></div><strong id="statUnits">0</strong><small>Quantidade registrada</small></article>
+          <article class="stat-card"><div class="stat-top"><span>SEM PATRIMÔNIO</span><span class="stat-icon">◇</span></div><strong id="statPending">0</strong><small>Tipos ainda sem identificação</small></article>
+          <article class="stat-card"><div class="stat-top"><span>ITENS DANIFICADOS</span><span class="stat-icon warning-icon">!</span></div><strong id="statDamaged">0</strong><small>Precisam de avaliação</small></article>
+        </div>
+        <section class="panel attention-panel" aria-labelledby="attentionTitle">
+          <div class="panel-heading"><div><span class="eyebrow">ACOMPANHAMENTO</span><h3 id="attentionTitle">Equipamentos que exigem atenção</h3></div><span class="attention-count" id="attentionCount">0 tipos</span></div>
+          <div id="attentionList" class="attention-list" aria-live="polite"><p class="empty-hint">Carregando situação do inventário…</p></div>
+        </section>
+        <div class="section-title"><div><h2>Indicadores gerenciais</h2><p>Distribuição calculada a partir dos registros atuais.</p></div><div class="report-actions"><button class="secondary-button" id="exportCsvButton" type="button">Exportar Excel (CSV)</button><button class="secondary-button" id="printReportButton" type="button">Relatório PDF</button></div></div>
+        <div class="charts-grid">
+          <article class="panel chart-panel"><div class="panel-heading"><div><span class="eyebrow">INVENTÁRIO</span><h3>Equipamentos por categoria</h3></div></div><div id="categoryChart" class="bar-chart" aria-live="polite"></div></article>
+          <article class="panel chart-panel"><div class="panel-heading"><div><span class="eyebrow">AQUISIÇÕES</span><h3>Investimento por prioridade</h3></div></div><div id="priorityChart" class="bar-chart" aria-live="polite"></div></article>
+        </div>
+        <div class="overview-bottom">
+          <article class="panel priority-panel"><div class="panel-heading"><div><span class="eyebrow">PRÓXIMAS AQUISIÇÕES</span><h3>Plano de compras</h3></div><button class="circle-arrow" data-go="purchases">↗</button></div><div id="overviewPurchases" class="mini-list"></div></article>
+          <article class="panel condition-panel"><div class="panel-heading"><div><span class="eyebrow">CONSERVAÇÃO</span><h3>Estado dos equipamentos</h3></div></div><div id="conditionSummary" class="condition-summary"></div></article>
+        </div>
+        <div class="presentation-foot">PATRIMÔNIO DA MÍDIA <span>·</span> DOCUMENTO DE CONTROLE INTERNO</div>
+      </section>
+
+      <section class="view" id="view-inventory">
+        <div class="page-heading compact-heading"><div><div class="eyebrow">ACERVO DE EQUIPAMENTOS</div><h1>Inventário</h1><p>Registre os itens existentes e informe o número patrimonial quando disponível.</p></div><button class="primary-button" id="addAssetButton"><span>＋</span> Adicionar item</button></div>
+        <div class="toolbar"><div class="search-box"><span>⌕</span><input id="inventorySearch" type="search" placeholder="Buscar equipamento ou patrimônio..."></div><select id="categoryFilter"><option value="">Todas as categorias</option></select><select id="inventorySort" aria-label="Ordenar inventário"><option value="name">Ordenar: nome</option><option value="quantity">Ordenar: quantidade</option><option value="category">Ordenar: categoria</option><option value="condition">Ordenar: conservação</option></select><select id="conditionFilter"><option value="">Todos os estados</option><option>Bom</option><option>Regular</option><option>Danificado</option><option>Em manutenção</option><option>Não informado</option></select><button class="secondary-button hidden" id="exportSelectedButton" type="button">Exportar selecionados</button><span class="result-count" id="inventoryResultCount">0 registros</span></div>
+        <div class="table-panel"><div class="table-scroll"><table><thead><tr><th class="select-col"><input id="selectAllAssets" type="checkbox" aria-label="Selecionar todos os equipamentos"></th><th class="patrimony-col">PATRIMÔNIO</th><th>EQUIPAMENTO</th><th>CATEGORIA</th><th class="qty-col">QTD.</th><th>CONSERVAÇÃO</th><th>LINK / REFERÊNCIA</th><th class="action-col">AÇÃO</th></tr></thead><tbody id="inventoryBody"></tbody></table></div><div class="table-empty hidden" id="inventoryEmpty">Nenhum item encontrado com esses filtros.</div></div>
+        <div class="table-note"><span>ⓘ</span> Clique no campo de patrimônio para preencher ou alterar a identificação. As alterações são salvas automaticamente.</div>
+        <div class="movement-history-panel"><div class="movement-history-heading"><div><span class="eyebrow">RASTREABILIDADE</span><h2>Histórico de movimentações</h2><p>Transferências registradas para cada equipamento ou unidade.</p></div><span id="movementCount" class="movement-count">0 registro(s)</span></div><div id="movementHistoryList" class="movement-history-list"><div class="empty-hint">Nenhuma movimentação registrada até agora.</div></div></div>
+<div class="modal-backdrop hidden" id="movementModal"><form class="modal" id="movementForm"><div class="modal-heading"><div><span class="eyebrow">GESTÃO PATRIMONIAL</span><h2>Registrar movimentação</h2></div><button type="button" class="close-modal" data-close="movementModal">×</button></div><input type="hidden" id="movementId"><input type="hidden" id="movementAssetId"><div class="movement-selected-asset"><small>Equipamento selecionado</small><strong id="movementAssetName"></strong></div><div id="movementUnitField" class="hidden"><label>Unidade patrimonial<select id="movementUnitId" required></select></label></div><p id="movementQuantityInfo" class="modal-help"></p><div class="form-row"><label>Origem<input id="movementOrigin" readonly></label><label>Destino<input id="movementDestination" required maxlength="120" placeholder="Ex.: Sala de oração"></label></div><div class="form-row"><label>Data da movimentação<input id="movementDate" type="date" required></label><label>Responsável pela movimentação<input id="movementResponsible" required maxlength="100" placeholder="Nome de quem realizou"></label></div><label>Observações <span class="optional">opcional</span><textarea id="movementNotes" rows="3" maxlength="500" placeholder="Motivo, condição de entrega ou detalhes adicionais"></textarea></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="movementModal">Cancelar</button><button class="primary-button" type="submit">Registrar movimentação</button></div></form></div>
+      </section>
+
+      <section class="view" id="view-purchases">
+        <div class="page-heading compact-heading"><div><div class="eyebrow">PLANEJAMENTO DE INVESTIMENTO</div><h1>Plano de compras</h1><p>Organize as necessidades, defina prioridades e apresente o investimento previsto.</p></div><button class="primary-button" id="addPurchaseButton"><span>＋</span> Adicionar compra</button></div>
+        <div class="purchase-summary">
+          <div class="purchase-total"><span>INVESTIMENTO ESTIMADO</span><strong id="purchaseTotal">R$ 0,00</strong><small>Soma dos valores previstos</small></div>
+          <div class="purchase-metric"><span>ITENS PLANEJADOS</span><strong id="purchaseCount">0</strong></div>
+          <div class="purchase-metric"><span>PRIORIDADE ALTA</span><strong id="highPriorityCount">0</strong></div>
+          <div class="purchase-metric"><span>JÁ ADQUIRIDOS</span><strong id="purchasedCount">0</strong></div>
+        </div>
+        <div class="toolbar purchase-toolbar"><div class="search-box"><span>⌕</span><input id="purchaseSearch" type="search" placeholder="Buscar item..."></div><select id="priorityFilter"><option value="">Todas as prioridades</option><option>Alta</option><option>Média</option><option>Baixa</option></select><select id="purchaseStatusFilter"><option value="">Todas as situações</option><option>Pendente</option><option>Comprado</option></select><span class="result-count" id="purchaseResultCount">0 itens</span></div>
+        <div class="table-panel"><div class="table-scroll"><table><thead><tr><th>PRIORIDADE</th><th>ITEM / DESCRIÇÃO</th><th class="qty-col">QTD.</th><th>VALOR UNITÁRIO</th><th>TOTAL</th><th>SITUAÇÃO</th><th>LINK DO PRODUTO</th><th class="action-col">AÇÃO</th></tr></thead><tbody id="purchasesBody"></tbody></table></div><div class="table-empty" id="purchasesEmpty">Ainda não há compras cadastradas. Adicione as necessidades da mídia para montar o planejamento.</div></div>
+        <div class="table-note"><span>ⓘ</span> Informe o valor unitário estimado. O sistema calcula o total automaticamente pela quantidade.</div>
+      </section>
+      <footer class="main-footer"><span>MÍDIA <b>·</b> GESTÃO PATRIMONIAL</span><span id="footerYear"></span><span class="app-version" id="appVersion">VERSÃO 1.5.0</span></footer>
+    <nav class="mobile-nav" aria-label="Navegação principal"><button data-view="overview" class="active">⌂<span>Início</span></button><button data-view="inventory">▤<span>Inventário</span></button><button data-view="purchases">＋<span>Compras</span></button><button id="mobileSettings">☰<span>Mais</span></button></nav></main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="assetModal"><form class="modal" id="assetForm"><div class="modal-heading"><div><span class="eyebrow">INVENTÁRIO</span><h2 id="assetModalTitle">Adicionar equipamento</h2></div><button type="button" class="close-modal" data-close="assetModal">×</button></div><input type="hidden" id="assetId"><label>Nome do equipamento<input id="assetName" required maxlength="90" placeholder="Ex.: Cabo HDMI"></label><div class="form-row"><label>Categoria<select id="assetCategory" required><option value="">Selecione</option><option>Cabos e conexões</option><option>Computadores e periféricos</option><option>Vídeo e câmeras</option><option>Áudio</option><option>Energia</option><option>Mobiliário</option><option>Acessórios</option><option>Outros</option></select></label><label>Quantidade<input id="assetQuantity" type="number" min="1" max="500" step="1" value="1" required></label></div><label>Controle do patrimônio<select id="assetTrackingMode"><option value="grouped">Agrupado — cabos, adaptadores e acessórios</option><option value="individual">Individual — equipamentos identificados por unidade</option></select><small class="field-help">No controle individual, cada unidade terá identificação, patrimônio, número de série e conservação próprios.</small></label><section id="unitEditor" class="unit-editor hidden"><div class="unit-editor-heading"><div><strong>Unidades individuais</strong><small>Preencha os dados específicos de cada equipamento.</small></div><span id="unitEditorCount" class="unit-count">0 unidades</span></div><div id="unitEditorList" class="unit-editor-list"></div></section><label>Número patrimonial geral <span class="optional">para itens agrupados</span><input id="assetPatrimony" maxlength="50" placeholder="Digite o número, se já possuir"></label><label>Estado de conservação<select id="assetCondition"><option>Não informado</option><option>Bom</option><option>Regular</option><option>Danificado</option><option>Em manutenção</option></select></label><label>Link / referência do equipamento <span class="optional">opcional</span><input id="assetUrl" type="url" placeholder="Cole aqui o link do produto, manual ou referência"></label><label>Localização <span class="optional">opcional</span><input id="assetLocation" maxlength="100" placeholder="Ex.: Sala de mídia, cabine ou depósito"></label>
+          <div class="form-row"><label>Data de aquisição <span class="optional">opcional</span><input id="assetAcquiredAt" type="date"></label><label>Valor de aquisição (R$) <span class="optional">opcional</span><input id="assetPurchaseValue" type="number" min="0" step="0.01" value="0"></label></div>
+          <label>Fornecedor <span class="optional">opcional</span><input id="assetSupplier" maxlength="100" placeholder="Loja ou fornecedor"></label>
+          <label>Observações<textarea id="assetNotes" rows="2" placeholder="Detalhes, localização ou identificação..."></textarea></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="assetModal">Cancelar</button><button class="primary-button" type="submit">Salvar equipamento</button></div></form></div>
+
+  <div class="modal-backdrop hidden" id="purchaseModal"><form class="modal" id="purchaseForm"><div class="modal-heading"><div><span class="eyebrow">PLANEJAMENTO</span><h2 id="purchaseModalTitle">Adicionar compra</h2></div><button type="button" class="close-modal" data-close="purchaseModal">×</button></div><input type="hidden" id="purchaseId"><label>O que precisa ser comprado?<input id="purchaseName" required maxlength="100" placeholder="Ex.: Estabilizador de energia"></label><div class="form-row"><label>Prioridade<select id="purchasePriority"><option>Alta</option><option selected>Média</option><option>Baixa</option></select></label><label>Quantidade<input id="purchaseQuantity" type="number" min="1" step="1" value="1" required></label></div><div class="form-row"><label>Valor unitário estimado (R$)<input id="purchaseValue" type="number" min="0" step="0.01" placeholder="0,00" required></label><label>Situação<select id="purchaseStatus"><option>Pendente</option><option>Comprado</option></select></label></div><label>Link do produto <span class="optional">opcional</span><input id="purchaseUrl" type="url" placeholder="Cole o link da loja ou do produto"></label><label>Observações <span class="optional">opcional</span><textarea id="purchaseNotes" rows="2" placeholder="Motivo, modelo desejado ou referência..."></textarea></label><div class="modal-actions"><button type="button" class="secondary-button" data-close="purchaseModal">Cancelar</button><button class="primary-button" type="submit">Salvar compra</button></div></form></div>
+  <div class="modal-backdrop hidden" id="historyModal"><section class="modal wide-modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle"><div class="modal-heading"><div><span class="eyebrow">AUDITORIA</span><h2 id="historyTitle">Histórico de versões</h2></div><button type="button" class="close-modal" data-close="historyModal">×</button></div><p class="modal-help">Cada versão representa um snapshot anterior a uma gravação. Restaurar cria uma nova revisão; não apaga o histórico existente.</p><div id="historyList" class="history-list">Carregando histórico…</div><div class="modal-actions"><button type="button" class="secondary-button" data-close="historyModal">Fechar</button></div></section></div>
+  <div class="modal-backdrop hidden" id="assetCardModal"><section class="modal asset-card-modal" role="dialog" aria-modal="true" aria-labelledby="assetCardTitle"><div class="modal-heading"><div><span class="eyebrow">FICHA PATRIMONIAL</span><h2 id="assetCardTitle">Equipamento</h2></div><button type="button" class="close-modal" data-close="assetCardModal">×</button></div><div id="assetCardContent" class="asset-card-content"></div><img id="assetQrImage" class="asset-qr-image" alt="QR Code para abrir a ficha patrimonial"><p class="modal-help">O QR Code abre esta ficha dentro da aplicação. O link contém apenas o identificador do equipamento.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close="assetCardModal">Fechar</button><button type="button" class="primary-button" id="copyAssetLink">Copiar link da ficha</button></div></section></div>
+  <div class="toast" id="toast" role="status"></div>
+  <?!= include('Client'); ?>
+</body>
+</html>

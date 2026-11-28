@@ -1,0 +1,883 @@
+<script>
+(() => {
+  "use strict";
+  const STORAGE_KEY = "midia-patrimonio-v1";
+  const THEME_KEY = "midia-patrimonio-theme";
+  const SYNC_REVISION_KEY = "midia-patrimonio-sync-revision";
+  let syncRevision = Number(localStorage.getItem(SYNC_REVISION_KEY) || 0);
+  const APP_VERSION = "1.5.0";
+  const initialAssets = [
+    ["HDMI","Cabos e conexões",6],
+    ["Cabo A pra B","Cabos e conexões",2],
+    ["Cabo fonte PTZ","Cabos e conexões",1],
+    ["Gabinete","Computadores e periféricos",1],
+    ["Monitor","Computadores e periféricos",1],
+    ["Mouse","Computadores e periféricos",3],
+    ["Mousepad","Computadores e periféricos",2],
+    ["Teclado","Computadores e periféricos",1],
+    ["TV","Vídeo e câmeras",3],
+    ["Controle de TV","Vídeo e câmeras",2],
+    ["Controle de câmera PTZ","Vídeo e câmeras",1],
+    ["Estabilizador","Energia",1],
+    ["Webcam Spedal","Vídeo e câmeras",1],
+    ["Câmera PTZ","Vídeo e câmeras",1],
+    ["Cabo de rede","Cabos e conexões",2],
+    ["Splitter HDMI 1x4","Vídeo e câmeras",1],
+    ["Cabo fonte do splitter","Cabos e conexões",1],
+    ["Cabo VGA","Cabos e conexões",1],
+    ["Organizador","Acessórios",1],
+    ["Mesinha dos obreiros","Mobiliário",1],
+    ["Mesa","Mobiliário",1]
+  ].map((item,index) => ({
+    id: "a" + (index + 1),
+    name: item[0], category: item[1], quantity: item[2],
+    patrimony: "", url: "", condition: item[0] === "Estabilizador" ? "Danificado" : "Não informado",
+    notes: item[0] === "Estabilizador" ? "Informado como quebrado na relação inicial." : "",
+    trackingMode:"grouped",units:[]
+  }));
+
+  let state = loadState();
+  const selectedAssetIds = new Set();
+  let unitDrafts = [];
+  let toastTimer;
+  const $ = (id) => document.getElementById(id);
+  const money = (value) => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+  const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const uid = () => "id-" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  function safeUrl(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    try { const parsed = new URL(raw); return ["http:","https:"].includes(parsed.protocol) ? parsed.href : ""; }
+    catch { return ""; }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.assets) && Array.isArray(parsed.purchases)) {
+          parsed.assets.forEach(a=>{a.trackingMode=a.trackingMode||"grouped";a.units=Array.isArray(a.units)?a.units:[];});
+          parsed.movements=Array.isArray(parsed.movements)?parsed.movements:[];
+          return parsed;
+        }
+      }
+    } catch (error) { console.warn("Não foi possível ler os dados locais.", error); }
+    return {assets: initialAssets, purchases: [], movements: []};
+  }
+  let syncTimer;
+  let syncInFlight = false;
+  let syncRequested = false;
+  let localChangeVersion = 0;
+  let pendingConflict = null;
+  function saveState() {
+    try {
+      localChangeVersion++;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (pendingConflict) {
+        document.querySelector(".save-state").innerHTML = "<i></i> Conflito pendente · alterações locais preservadas";
+        return;
+      }
+      document.querySelector(".save-state").innerHTML = "<i></i> Salvo neste dispositivo";
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncToCloud, 700);
+    } catch (error) {
+      showToast("Não foi possível salvar. Exporte um backup e libere espaço no navegador.");
+      console.error(error);
+    }
+  }
+  function syncToCloud() {
+    if (!(window.google && google.script && google.script.run)) {
+      document.querySelector(".save-state").innerHTML = "<i></i> Aplicação fora do Google Apps Script";
+      showToast("A sincronização segura só funciona na aplicação hospedada pelo Google Apps Script.");
+      return;
+    }
+    if (syncInFlight) { syncRequested = true; return; }
+    syncInFlight = true;
+    syncRequested = false;
+    const versionAtStart = localChangeVersion;
+    const snapshot = JSON.parse(JSON.stringify(state));
+    document.querySelector(".save-state").innerHTML = "<i></i> Salvando na nuvem…";
+    google.script.run
+      .withSuccessHandler(response => {
+        syncInFlight = false;
+        if (response && response.ok) {
+          clearSyncConflict();
+          syncRevision = Number(response.revision || syncRevision);
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          if(response.state && Array.isArray(response.state.movements)){
+            const pendingMovements=(state.movements||[]).slice(response.state.movements.length);
+            state.movements=response.state.movements.concat(pendingMovements);
+            localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+            renderMovements();
+          }
+          if (versionAtStart !== localChangeVersion || syncRequested) {
+            document.querySelector(".save-state").innerHTML = "<i></i> Há alterações pendentes…";
+            syncToCloud();
+          } else {
+            document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
+          }
+        } else if (response && response.conflict) {
+          document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
+          setSyncConflict(state,response.state,Number(response.revision || syncRevision));
+          showToast("Conflito detectado. As duas versões foram preservadas; escolha como resolver no painel acima.");
+        } else {
+          document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
+          showToast("Falha ao salvar: " + (response && response.error ? response.error : "resposta inválida"));
+        }
+      })
+      .withFailureHandler(error => {
+        syncInFlight = false;
+        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
+        showToast("Os dados locais foram preservados. Falha de conexão: " + (error && error.message ? error.message : "erro desconhecido"));
+      })
+      .saveStateForApp(snapshot, syncRevision);
+  }
+  function loadFromCloud() {
+    if (!(window.google && google.script && google.script.run)) {
+      document.querySelector(".save-state").innerHTML = "<i></i> Aplicação fora do Google Apps Script";
+      showToast("Abra a aplicação pela URL do Google Apps Script para consultar a nuvem com segurança.");
+      return;
+    }
+    const localRaw = localStorage.getItem(STORAGE_KEY);
+    google.script.run
+      .withSuccessHandler(response => {
+        if (!response || !response.ok || !response.state) {
+          document.querySelector(".save-state").innerHTML = "<i></i> Falha ao carregar nuvem";
+          showToast("Não foi possível carregar os dados da nuvem. Os dados locais foram mantidos.");
+          return;
+        }
+        const remote = response.state;
+        remote.movements=Array.isArray(remote.movements)?remote.movements:[];
+        remote.assets.forEach(a=>{a.trackingMode=a.trackingMode||"grouped";a.units=Array.isArray(a.units)?a.units:[];});
+        const remoteRevision = Number(response.revision || 0);
+        if (!localRaw) {
+          state = remote.assets.length || remote.purchases.length ? remote : {assets:initialAssets,purchases:[]};
+          syncRevision = remoteRevision;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          render();
+          openHashAsset();
+          if (!remote.assets.length && !remote.purchases.length) syncToCloud();
+          else document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
+          return;
+        }
+        let localState;
+        try { localState = JSON.parse(localRaw); } catch (_) { localState = null; }
+        if (!localState || !Array.isArray(localState.assets) || !Array.isArray(localState.purchases)) {
+          showToast("O armazenamento local está inválido. Exporte ou recupere um backup antes de continuar.");
+          return;
+        }
+        const same = JSON.stringify(localState) === JSON.stringify(remote);
+        const knownRevision = localStorage.getItem(SYNC_REVISION_KEY);
+        if (same) {
+          clearSyncConflict();
+          state = remote;
+          syncRevision = remoteRevision;
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
+        } else if (!remote.assets.length && !remote.purchases.length && (knownRevision === null || Number(knownRevision) === remoteRevision)) {
+          state = localState;
+          syncRevision = remoteRevision;
+          localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          syncToCloud();
+        } else if (knownRevision !== null && Number(knownRevision) === remoteRevision) {
+          state = localState;
+          syncRevision = remoteRevision;
+          localChangeVersion++;
+          syncToCloud();
+        } else {
+          state = localState;
+          document.querySelector(".save-state").innerHTML = "<i></i> Conflito · dados locais preservados";
+          setSyncConflict(localState,remote,remoteRevision);
+          showToast("A nuvem possui uma revisão diferente. Nenhuma versão foi sobrescrita; resolva pelo painel de sincronização.");
+        }
+        render();
+        openHashAsset();
+      })
+      .withFailureHandler(() => {
+        document.querySelector(".save-state").innerHTML = "<i></i> Nuvem indisponível · dados locais";
+        showToast("Não foi possível consultar a nuvem. Seus dados locais foram mantidos.");
+      })
+      .getStateForApp();
+  }
+  function showToast(message) {
+    const toast = $("toast");
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+  function downloadStateBackup(snapshot, label) {
+    const payload = {app:"Patrimônio da Mídia",version:APP_VERSION,exportedAt:new Date().toISOString(),source:label,...JSON.parse(JSON.stringify(snapshot))};
+    const blob = new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "backup-patrimonio-midia-" + label + "-" + new Date().toISOString().slice(0,10) + ".json";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function setSyncConflict(localState, remoteState, remoteRevision) {
+    pendingConflict = {
+      local:JSON.parse(JSON.stringify(localState || state)),
+      remote:JSON.parse(JSON.stringify(remoteState || {assets:[],purchases:[]})),
+      revision:Number(remoteRevision || 0)
+    };
+    $("syncConflictMessage").textContent =
+      "Este dispositivo tem " + pendingConflict.local.assets.length + " tipos e " + pendingConflict.local.purchases.length +
+      " compras; a nuvem tem " + pendingConflict.remote.assets.length + " tipos e " + pendingConflict.remote.purchases.length +
+      " compras (revisão " + pendingConflict.revision + "). Faça os backups antes de escolher qual versão ficará ativa.";
+    $("syncConflictBanner").hidden=false;
+    renderIcons();
+  }
+  function clearSyncConflict() {
+    pendingConflict=null;
+    const banner=$("syncConflictBanner");
+    if(banner)banner.hidden=true;
+  }
+  function resolveSyncConflict(choice) {
+    if(!pendingConflict)return;
+    if(choice==="local") {
+      downloadStateBackup(pendingConflict.remote,"nuvem-antes-da-substituicao");
+      syncRevision=pendingConflict.revision;
+      localStorage.setItem(SYNC_REVISION_KEY,String(syncRevision));
+      localChangeVersion++;
+      document.querySelector(".save-state").innerHTML="<i></i> Enviando versão local após backup da nuvem…";
+      syncToCloud();
+      return;
+    }
+    if(choice==="remote") {
+      downloadStateBackup(state,"local-antes-da-substituicao");
+      state=JSON.parse(JSON.stringify(pendingConflict.remote));
+      syncRevision=pendingConflict.revision;
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+      localStorage.setItem(SYNC_REVISION_KEY,String(syncRevision));
+      clearSyncConflict();
+      render();
+      document.querySelector(".save-state").innerHTML="<i></i> Versão da nuvem aplicada · revisão "+syncRevision;
+      showToast("Versão da nuvem aplicada. Um backup da versão local foi baixado.");
+    }
+  }
+  function categoryOptions() {
+    const categories = [...new Set(state.assets.map(a => a.category).filter(Boolean))].sort();
+    const select = $("categoryFilter");
+    const current = select.value;
+    select.innerHTML = '<option value="">Todas as categorias</option>' + categories.map(c => '<option value="' + escapeHTML(c) + '">' + escapeHTML(c) + '</option>').join("");
+    select.value = categories.includes(current) ? current : "";
+  }
+  function setView(name) {
+    document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+    document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+    const labels = {overview:"Visão geral",inventory:"Inventário",purchases:"Plano de compras"};
+    $("breadcrumbCurrent").textContent = labels[name] || labels.overview;
+    $("sidebar").classList.remove("open");
+    window.scrollTo({top:0,behavior:"smooth"});
+    if (document.body.classList.contains("presentation-mode")) exitPresentation();
+  }
+  function conditionClass(condition) {
+    return {"Bom":"condition-good","Regular":"condition-regular","Danificado":"condition-damaged","Em manutenção":"condition-maintenance"}[condition] || "condition-unknown";
+  }
+  function renderInventory() {
+    categoryOptions();
+    const query = $("inventorySearch").value.trim().toLocaleLowerCase("pt-BR");
+    const category = $("categoryFilter").value;
+    const condition = $("conditionFilter").value;
+    const sortBy = $("inventorySort") ? $("inventorySort").value : "name";
+    const rows = state.assets.filter(a =>
+      (!query || (a.name + " " + a.patrimony + " " + a.category + " " + (a.location||"") + " " + (a.units||[]).map(u=>[u.label,u.patrimony,u.serialNumber,u.location].join(" ")).join(" ")).toLocaleLowerCase("pt-BR").includes(query)) &&
+      (!category || a.category === category) && (!condition || a.condition === condition)
+    ).sort((a,b)=>{
+      const av=String(a[sortBy]??"").toLocaleLowerCase("pt-BR"),bv=String(b[sortBy]??"").toLocaleLowerCase("pt-BR");
+      if(sortBy==="quantity") return Number(a.quantity)-Number(b.quantity);
+      return av.localeCompare(bv,"pt-BR",{numeric:true,sensitivity:"base"});
+    });
+    const visibleIds = new Set(rows.map(a=>a.id));
+    [...selectedAssetIds].forEach(id=>{if(!state.assets.some(a=>a.id===id))selectedAssetIds.delete(id);});
+    const selectAll = $("selectAllAssets");
+    if(selectAll){selectAll.checked=rows.length>0&&rows.every(a=>selectedAssetIds.has(a.id));selectAll.indeterminate=rows.some(a=>selectedAssetIds.has(a.id))&&!selectAll.checked;}
+    const exportSelected = $("exportSelectedButton");
+    if(exportSelected){exportSelected.classList.toggle("hidden",selectedAssetIds.size===0);exportSelected.textContent="Exportar selecionados ("+selectedAssetIds.size+")";}
+    $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
+    $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
+    $("inventoryBody").innerHTML = rows.map(a => `
+      <tr data-asset-row="${escapeHTML(a.id)}">
+        <td class="select-cell"><input class="asset-select" type="checkbox" data-select-asset="${escapeHTML(a.id)}" ${selectedAssetIds.has(a.id)?"checked":""} aria-label="Selecionar ${escapeHTML(a.name)}"></td>
+        <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
+        <td><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento"></td>
+        <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
+        <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade" ${a.trackingMode==="individual"?'disabled title="A quantidade é definida pelas unidades individuais"':""}></td>
+        <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
+        <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
+        <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code"><i data-lucide="qr-code"></i></button><button class="icon-button" data-move-asset="${escapeHTML(a.id)}" title="Registrar movimentação" aria-label="Registrar movimentação"><i data-lucide="map-pin"></i></button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button></div></td>
+      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
+    $("inventoryNavCount").textContent = state.assets.length;
+  }
+  function priorityClass(priority) { return {"Alta":"high","Média":"medium","Baixa":"low"}[priority] || "medium"; }
+  function renderPurchases() {
+    const query = $("purchaseSearch").value.trim().toLocaleLowerCase("pt-BR");
+    const priority = $("priorityFilter").value;
+    const status = $("purchaseStatusFilter").value;
+    const rows = state.purchases.filter(p =>
+      (!query || (p.name + " " + (p.notes || "")).toLocaleLowerCase("pt-BR").includes(query)) &&
+      (!priority || p.priority === priority) && (!status || p.status === status)
+    ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
+    $("purchasesBody").innerHTML = rows.map(p => {
+      const total = Number(p.quantity) * Number(p.value);
+      return `<tr data-purchase-row="${escapeHTML(p.id)}">
+        <td><select class="inline-field priority-field" data-purchase-field="priority" data-id="${escapeHTML(p.id)}"><option ${p.priority==="Alta"?"selected":""}>Alta</option><option ${p.priority==="Média"?"selected":""}>Média</option><option ${p.priority==="Baixa"?"selected":""}>Baixa</option></select></td>
+        <td><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra"></td>
+        <td><input class="inline-field qty-input" data-purchase-field="quantity" data-id="${escapeHTML(p.id)}" type="number" min="1" step="1" value="${Number(p.quantity)}" aria-label="Quantidade"></td>
+        <td><input class="inline-field money-input" data-purchase-field="value" data-id="${escapeHTML(p.id)}" type="number" min="0" step="0.01" value="${Number(p.value)}" aria-label="Valor unitário em reais"></td>
+        <td class="money" data-purchase-total="${escapeHTML(p.id)}">${money(total)}</td>
+        <td><select class="inline-field" data-purchase-field="status" data-id="${escapeHTML(p.id)}"><option ${p.status==="Pendente"?"selected":""}>Pendente</option><option ${p.status==="Comprado"?"selected":""}>Comprado</option></select></td>
+        <td><div class="link-editor"><input class="inline-field url-field" data-purchase-field="url" data-id="${escapeHTML(p.id)}" type="url" value="${escapeHTML(p.url || "")}" placeholder="Colar link aqui"><a class="open-link ${p.url ? "" : "is-disabled"}" href="${p.url ? escapeHTML(p.url) : "#"}" target="_blank" rel="noopener noreferrer" ${p.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
+        <td><div class="row-actions"><button class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
+      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${money(total)} · ${escapeHTML(p.priority)}</small></span><span>⌄</span></button></td></tr>`;
+    }).join("");
+    $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
+    $("purchaseResultCount").textContent = rows.length + (rows.length === 1 ? " item" : " itens");
+    $("purchaseNavCount").textContent = state.purchases.length;
+    const total = state.purchases.reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
+    $("purchaseTotal").textContent = money(total);
+    $("purchaseCount").textContent = state.purchases.length;
+    $("highPriorityCount").textContent = state.purchases.filter(p => p.priority === "Alta" && p.status !== "Comprado").length;
+    $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
+  }
+  function renderBarChart(elementId, entries, formatter) {
+    const target = $(elementId);
+    if (!target) return;
+    const max = Math.max(1,...entries.map(entry=>Number(entry.value)||0));
+    target.innerHTML = entries.length ? entries.map(entry => {
+      const value = Number(entry.value)||0;
+      const width = value ? Math.max(2,Math.round(value/max*100)) : 0;
+      return `<div class="bar-chart-row"><div class="bar-chart-label"><span>${escapeHTML(entry.label)}</span><strong>${formatter(value)}</strong></div><div class="bar-track"><span style="width:${width}%"></span></div></div>`;
+    }).join("") : '<div class="empty-hint">Sem dados para exibir.</div>';
+  }
+  function renderOverview() {
+    const assets = state.assets;
+    $("statTypes").textContent = assets.length;
+    $("statUnits").textContent = assets.reduce((n,a) => n + Number(a.quantity),0);
+    $("statPending").textContent = assets.filter(a => !String(a.patrimony || "").trim()).length;
+    $("statDamaged").textContent = assets.filter(a => ["Danificado","Em manutenção"].includes(a.condition)).length;
+    const purchases = [...state.purchases].filter(p => p.status !== "Comprado").sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority])).slice(0,4);
+    $("overviewPurchases").innerHTML = purchases.length ? purchases.map(p => `<div class="mini-row"><div><strong>${escapeHTML(p.name)}</strong><small>${escapeHTML(p.priority)} prioridade · ${Number(p.quantity)} un.</small></div><span class="mini-value">${money(Number(p.quantity)*Number(p.value))}</span></div>`).join("") : '<div class="empty-hint">Nenhuma compra planejada. Cadastre as necessidades no plano de compras.</div>';
+    const conditions = ["Bom","Regular","Danificado","Em manutenção","Não informado"];
+    const total = assets.reduce((n,a) => n + Number(a.quantity),0) || 1;
+    $("conditionSummary").innerHTML = conditions.map(c => {
+      const count = assets.filter(a => a.condition === c).reduce((n,a) => n + Number(a.quantity),0);
+      return `<div class="condition-line"><span>${c}</span><div class="track"><span style="width:${Math.round(count/total*100)}%"></span></div><b>${count}</b></div>`;
+    }).join("");
+    const categories = [...new Set(assets.map(a=>a.category || "Outros"))].map(category=>({
+      label:category,value:assets.filter(a=>(a.category||"Outros")===category).reduce((sum,a)=>sum+Number(a.quantity||0),0)
+    })).sort((a,b)=>b.value-a.value);
+    renderBarChart("categoryChart",categories,value=>value+" un.");
+    const priorities = ["Alta","Média","Baixa"].map(priority=>({
+      label:priority,value:state.purchases.filter(p=>p.priority===priority && p.status!=="Comprado").reduce((sum,p)=>sum+Number(p.quantity||0)*Number(p.value||0),0)
+    }));
+    renderBarChart("priorityChart",priorities,value=>money(value));
+    const attention=assets.flatMap(a=>{
+      if(a.trackingMode==="individual")return (a.units||[]).filter(u=>["Danificado","Em manutenção"].includes(u.condition)).map(u=>({name:a.name+" · Unidade "+u.label,condition:u.condition,quantity:1,location:u.location||"Localização não informada"}));
+      return ["Danificado","Em manutenção"].includes(a.condition)?[{name:a.name,condition:a.condition,quantity:a.quantity,location:a.location||"Localização não informada"}]:[];
+    });
+    $("attentionCount").textContent=attention.length+" "+(attention.length===1?"registro":"registros");
+    $("attentionList").innerHTML=attention.length?attention.map(a=>
+      '<article class="attention-row"><span class="attention-status '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'"><i data-lucide="'+(a.condition==="Danificado"?"alert-triangle":"wrench")+'"></i></span><div class="attention-details"><strong>'+escapeHTML(a.name)+'</strong><small>'+Number(a.quantity)+' unidade(s) · '+escapeHTML(a.location)+'</small></div><span class="attention-badge '+(a.condition==="Danificado"?"is-damaged":"is-maintenance")+'">'+escapeHTML(a.condition)+'</span></article>'
+    ).join(""):'<div class="attention-empty"><i data-lucide="check-circle-2"></i><span>Nenhum equipamento danificado ou em manutenção.</span></div>';
+    renderIcons();
+  }
+  function renderIcons() { if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons(); }
+  function render() { renderInventory(); renderPurchases(); renderOverview(); renderMovements(); $("footerYear").textContent = new Date().getFullYear(); renderIcons(); }
+  let lastAssetLink = "";
+  function assetShareUrl(id,unitId) {
+    const url = new URL(window.location.href);
+    url.hash = "asset=" + encodeURIComponent(id) + (unitId ? "&unit=" + encodeURIComponent(unitId) : "");
+    return url.href;
+  }
+    function openAssetCard(id,unitId) {
+    const asset=state.assets.find(item=>item.id===id);
+    if(!asset){showToast("Equipamento não encontrado neste dispositivo.");return;}
+    const selectedUnit=unitId?(asset.units||[]).find(u=>u.id===unitId):null;
+    if(unitId&&!selectedUnit){showToast("Unidade patrimonial não encontrada.");return;}
+    lastAssetLink=assetShareUrl(id,unitId);
+    $("assetCardTitle").textContent=asset.name+(selectedUnit?" · Unidade "+selectedUnit.label:"");
+    const fields=[["Categoria",asset.category],["Controle",asset.trackingMode==="individual"?"Individual por unidade":"Agrupado"],["Quantidade",asset.quantity+" unidade(s)"]];
+    if(selectedUnit){
+      fields.push(["Identificação",selectedUnit.label],["Patrimônio",selectedUnit.patrimony||"Não informado"],["Número de série",selectedUnit.serialNumber||"Não informado"],["Conservação",selectedUnit.condition||"Não informado"],["Localização",selectedUnit.location||"Não informada"],["Aquisição",selectedUnit.acquiredAt||"Não informada"],["Fornecedor",selectedUnit.supplier||"Não informado"],["Valor",money(selectedUnit.purchaseValue||0)],["Observações",selectedUnit.notes||"—"]);
+    }else{
+      fields.push(["Patrimônio geral",asset.patrimony||"Não identificado"],["Conservação",asset.condition||"Não informado"],["Localização",asset.location||"Não informada"],["Aquisição",asset.acquiredAt||"Não informada"],["Fornecedor",asset.supplier||"Não informado"],["Valor de aquisição",money(asset.purchaseValue||0)],["Observações",asset.notes||"—"]);
+    }
+    const unitRows=!selectedUnit&&asset.trackingMode==="individual"?(asset.units||[]).map(u=>{
+      const unitUrl=assetShareUrl(id,u.id),qr="https://quickchart.io/qr?size=110&margin=1&text="+encodeURIComponent(unitUrl);
+      return '<article class="asset-unit-card"><strong>Unidade '+escapeHTML(u.label)+'</strong><span>Patrimônio: '+escapeHTML(u.patrimony||"Não informado")+'</span><span>Série: '+escapeHTML(u.serialNumber||"Não informada")+'</span><span>Conservação: '+escapeHTML(u.condition||"Não informado")+'</span><span>Local: '+escapeHTML(u.location||"Não informada")+'</span><span>Valor: '+money(u.purchaseValue||0)+'</span><img class="unit-qr" src="'+qr+'" alt="QR Code da unidade '+escapeHTML(u.label)+'"><button class="secondary-button unit-link-copy" type="button" data-copy-unit-link="'+escapeHTML(u.id)+'">Copiar link desta unidade</button><button class="secondary-button unit-link-copy" type="button" data-asset-id="'+escapeHTML(id)+'" data-move-unit="'+escapeHTML(u.id)+'">Movimentar unidade</button></article>';
+    }).join(""):"";
+    $("assetCardContent").innerHTML=fields.map(([label,value])=>'<div class="asset-card-field"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(value)+'</strong></div>').join("")+(unitRows?'<div class="asset-unit-list"><h3>Unidades rastreadas</h3>'+unitRows+'</div>':"");
+    $("assetQrImage").src="https://quickchart.io/qr?size=220&margin=1&text="+encodeURIComponent(lastAssetLink);
+    openModal("assetCardModal");
+  }
+    function renderMovements() {
+    const movements=(state.movements||[]).slice().sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).slice(0,50);
+    $("movementCount").textContent=(state.movements||[]).length+" registro(s)";
+    $("movementHistoryList").innerHTML=movements.length?movements.map(m=>'<article class="movement-row"><div class="movement-main"><strong>'+escapeHTML(m.equipmentName)+'</strong><small>'+escapeHTML(m.effectiveDate)+' · '+Number(m.quantity)+' un. · '+escapeHTML(m.targetType==="unit"?"Unidade individual":"Lote agrupado")+'</small><div class="movement-route"><span>'+escapeHTML(m.fromLocation)+'</span><b>→</b><span>'+escapeHTML(m.toLocation)+'</span></div><small>Responsável: '+escapeHTML(m.responsible)+' · Registrado por: '+escapeHTML(m.loggedBy||"Não identificado")+'</small>'+(m.notes?'<small>'+escapeHTML(m.notes)+'</small>':'')+'</div></article>').join(""):'<div class="empty-hint">Nenhuma movimentação registrada até agora.</div>';
+  }
+  function movementTargetChanged() {
+    const asset=state.assets.find(a=>a.id===$("movementAssetId").value);if(!asset)return;
+    const individual=asset.trackingMode==="individual";
+    $("movementUnitField").classList.toggle("hidden",!individual);
+    $("movementUnitId").required=individual;
+    $("movementQuantityInfo").textContent=individual?"Será movimentada uma unidade específica.":"Será movimentado o lote completo: "+asset.quantity+" unidade(s).";
+    const units=asset.units||[];
+    $("movementUnitId").innerHTML=units.map(u=>'<option value="'+escapeHTML(u.id)+'">'+escapeHTML(u.label)+' · '+escapeHTML(u.patrimony||u.serialNumber||"Sem identificação")+'</option>').join("");
+    const unit=individual?units.find(u=>u.id===$("movementUnitId").value)||units[0]:null;
+    $("movementOrigin").value=unit?unit.location||"":asset.location||"";
+    if(individual&&units.length)$("movementUnitId").value=unit.id;
+  }
+  function openMovementForm(assetId,unitId) {
+    const asset=state.assets.find(a=>a.id===assetId);if(!asset)return;
+    $("movementForm").reset();$("movementId").value=uid();$("movementAssetId").value=asset.id;$("movementAssetName").textContent=asset.name;
+    $("movementDate").value=new Date().toLocaleDateString("sv-SE");
+    $("movementUnitId").innerHTML=(asset.units||[]).map(u=>'<option value="'+escapeHTML(u.id)+'">'+escapeHTML(u.label)+' · '+escapeHTML(u.patrimony||u.serialNumber||"Sem identificação")+'</option>').join("");
+    movementTargetChanged();
+    if(unitId){$("movementUnitId").value=unitId;movementTargetChanged();}
+    $("movementDestination").value="";$("movementResponsible").value="";$("movementNotes").value="";
+    openModal("movementModal");
+  }
+  function openHistory() {
+    $("historyList").textContent = "Carregando histórico…";
+    openModal("historyModal");
+    if (!(window.google && google.script && google.script.run)) { $("historyList").textContent = "Histórico disponível somente na aplicação hospedada."; return; }
+    google.script.run.withSuccessHandler(response=>{
+      if (!response || !response.ok) { $("historyList").textContent = response && response.error || "Não foi possível carregar o histórico."; return; }
+      const items=response.history||[];
+      $("historyList").innerHTML=items.length?items.map(item=>'<div class="history-row"><div><strong>Revisão '+item.revision+'</strong><small>'+escapeHTML(new Date(item.savedAt).toLocaleString("pt-BR"))+' · '+escapeHTML(item.actor||'Autor não identificado')+' · '+item.assetCount+' equipamentos · '+item.purchaseCount+' compras</small></div><button class="secondary-button" type="button" data-restore-revision="'+item.revision+'">Restaurar</button></div>').join(""):'<div class="empty-hint">Ainda não há versões anteriores.</div>';
+    }).withFailureHandler(()=>{$("historyList").textContent="Falha ao consultar o histórico.";}).getHistoryForApp(30);
+  }
+  function exportInventoryCsv(assetsToExport = state.assets, includePurchases = true) {
+    const rows=[["ID","Equipamento","Categoria","Quantidade","Número patrimonial","Conservação","Localização","Data de aquisição","Fornecedor","Valor de aquisição","Link","Observações"]];
+    assetsToExport.forEach(a=>rows.push([a.id,a.name,a.category,a.quantity,a.patrimony,a.condition,a.location,a.acquiredAt,a.supplier,a.purchaseValue,a.url,a.notes]));
+    if(includePurchases){
+      rows.push([]);
+      rows.push(["ID","Compra","Prioridade","Quantidade","Valor unitário","Total","Situação","Link","Observações"]);
+      state.purchases.forEach(p=>rows.push([p.id,p.name,p.priority,p.quantity,p.value,Number(p.quantity)*Number(p.value),p.status,p.url,p.notes]));
+    }
+    const csv="\uFEFF"+rows.map(row=>row.map(value=>'"'+String(value??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="relatorio-patrimonio-midia-"+new Date().toISOString().slice(0,10)+".csv";link.click();URL.revokeObjectURL(url);
+    showToast("Relatório CSV exportado para abrir no Excel.");
+  }
+  function mountInlinePanels() {
+    const inventory=$("view-inventory"),purchases=$("view-purchases"),overview=$("view-overview");
+    const assetAnchor=inventory.querySelector(".toolbar");
+    const purchaseAnchor=purchases.querySelector(".toolbar");
+    const historyAnchor=overview.querySelector(".section-title");
+    if(assetAnchor){inventory.insertBefore($("assetModal"),assetAnchor);inventory.insertBefore($("assetCardModal"),assetAnchor);}
+    const movementPanel=inventory.querySelector(".movement-history-panel");
+    if(movementPanel)inventory.insertBefore($("movementModal"),movementPanel);
+    if(purchaseAnchor)purchases.insertBefore($("purchaseModal"),purchaseAnchor);
+    if(historyAnchor)overview.insertBefore($("historyModal"),historyAnchor);
+  }
+  mountInlinePanels();
+  function openModal(id) {
+    document.querySelectorAll(".modal-backdrop").forEach(panel=>{if(panel.id!==id)panel.classList.add("hidden");});
+    const panel=$(id);
+    panel.classList.remove("hidden");
+    panel.scrollIntoView({behavior:"smooth",block:"start"});
+    const focusable=panel.querySelector("input:not([type=hidden]),select,textarea,button");
+    if(focusable)focusable.focus({preventScroll:true});
+  }
+  function closeModal(id) { $(id).classList.add("hidden"); }
+  function editAsset(id) {
+    const a = state.assets.find(x => x.id === id);
+    if (!a) return;
+    $("assetModalTitle").textContent = "Editar equipamento";
+    $("assetId").value = a.id; $("assetName").value = a.name; $("assetCategory").value = a.category;
+    $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
+    $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || ""; $("assetLocation").value = a.location || ""; $("assetAcquiredAt").value = a.acquiredAt || ""; $("assetSupplier").value = a.supplier || ""; $("assetPurchaseValue").value = a.purchaseValue || 0;
+    $("assetTrackingMode").value=a.trackingMode||"grouped";
+    unitDrafts=JSON.parse(JSON.stringify(a.units||[]));
+    renderUnitEditor();
+    openModal("assetModal");
+  }
+  function ensureUnitDrafts() {
+    const quantity=Math.max(1,Math.min(500,Number($("assetQuantity").value)||1));
+    const old=unitDrafts.slice(0,quantity);
+    while(old.length<quantity)old.push({id:uid(),label:String(old.length+1).padStart(2,"0"),patrimony:"",serialNumber:"",condition:$("assetCondition").value||"Não informado",location:$("assetLocation").value||"",acquiredAt:$("assetAcquiredAt").value||"",supplier:$("assetSupplier").value||"",purchaseValue:0,notes:""});
+    unitDrafts=old.map((u,i)=>({...u,label:String(i+1).padStart(2,"0")}));
+  }
+  function renderUnitEditor() {
+    const individual=$("assetTrackingMode").value==="individual";
+    $("unitEditor").classList.toggle("hidden",!individual);
+    if(!individual)return;
+    ensureUnitDrafts();
+    $("unitEditorCount").textContent=unitDrafts.length+" "+(unitDrafts.length===1?"unidade":"unidades");
+    $("unitEditorList").innerHTML=unitDrafts.map((u,i)=>'<article class="unit-editor-card"><div class="unit-card-title"><strong>Unidade '+escapeHTML(u.label)+'</strong><span>'+escapeHTML(u.id.slice(-6))+'</span></div><div class="form-row"><label>Patrimônio<input data-unit-index="'+i+'" data-unit-field="patrimony" maxlength="50" value="'+escapeHTML(u.patrimony||'')+'" placeholder="Número patrimonial"></label><label>Número de série<input data-unit-index="'+i+'" data-unit-field="serialNumber" maxlength="80" value="'+escapeHTML(u.serialNumber||'')+'" placeholder="Serial do fabricante"></label></div><div class="form-row"><label>Conservação<select data-unit-index="'+i+'" data-unit-field="condition">'+["Não informado","Bom","Regular","Danificado","Em manutenção"].map(v=>'<option '+((u.condition||"Não informado")===v?"selected":"")+'>'+v+'</option>').join("")+'</select></label><label>Localização<input data-unit-index="'+i+'" data-unit-field="location" maxlength="100" value="'+escapeHTML(u.location||'')+'" placeholder="Sala, cabine ou depósito"></label></div><div class="form-row"><label>Data de aquisição<input data-unit-index="'+i+'" data-unit-field="acquiredAt" type="date" value="'+escapeHTML(u.acquiredAt||'')+'"></label><label>Valor de aquisição (R$)<input data-unit-index="'+i+'" data-unit-field="purchaseValue" type="number" min="0" step="0.01" value="'+Number(u.purchaseValue||0)+'"></label></div><label>Fornecedor<input data-unit-index="'+i+'" data-unit-field="supplier" maxlength="100" value="'+escapeHTML(u.supplier||'')+'" placeholder="Fornecedor (opcional)"></label><label>Observações<textarea data-unit-index="'+i+'" data-unit-field="notes" rows="2">'+escapeHTML(u.notes||'')+'</textarea></label></article>').join("");
+  }
+  function collectUnitDrafts() {
+    if($("assetTrackingMode").value!=="individual")return [];
+    document.querySelectorAll("[data-unit-index][data-unit-field]").forEach(input=>{
+      const index=Number(input.dataset.unitIndex),field=input.dataset.unitField;
+      if(!unitDrafts[index])return;
+      unitDrafts[index][field]=field==="purchaseValue"?Math.max(0,Number(input.value)||0):input.value.trim();
+    });
+    return unitDrafts.map(u=>({...u}));
+  }
+  function editPurchase(id) {
+    const p = state.purchases.find(x => x.id === id);
+    if (!p) return;
+    $("purchaseModalTitle").textContent = "Editar compra";
+    $("purchaseId").value = p.id; $("purchaseName").value = p.name; $("purchasePriority").value = p.priority;
+    $("purchaseQuantity").value = p.quantity; $("purchaseValue").value = p.value;
+    $("purchaseStatus").value = p.status; $("purchaseUrl").value = p.url || ""; $("purchaseNotes").value = p.notes || "";
+    openModal("purchaseModal");
+  }
+  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetPurchaseValue").value = 0; $("assetTrackingMode").value="grouped"; unitDrafts=[]; renderUnitEditor(); $("assetModalTitle").textContent = "Adicionar equipamento"; }
+  function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; }
+
+  function applyTheme(theme) {
+    const dark = theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const button = $("themeToggle");
+    if (button) {
+      button.innerHTML = dark ? '<i data-lucide="sun"></i> <span>Tema claro</span>' : '<i data-lucide="moon"></i> <span>Tema escuro</span>';
+      button.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
+      button.title = dark ? "Tema claro" : "Tema escuro";
+      renderIcons();
+    }
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || "light");
+  renderIcons();
+  $("themeToggle").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+  });
+  $("appVersion").textContent = "VERSÃO " + APP_VERSION;
+  $("historyButton").addEventListener("click",openHistory);
+  $("downloadLocalConflict").addEventListener("click",()=>{if(pendingConflict)downloadStateBackup(state,"local-conflito");});
+  $("downloadRemoteConflict").addEventListener("click",()=>{if(pendingConflict)downloadStateBackup(pendingConflict.remote,"nuvem-conflito");});
+  $("keepLocalConflict").addEventListener("click",()=>resolveSyncConflict("local"));
+  $("useRemoteConflict").addEventListener("click",()=>{
+    if(!pendingConflict)return;
+    if(confirm("A versão local será substituída pela versão da nuvem. Um backup local será baixado antes. Deseja continuar?"))resolveSyncConflict("remote");
+  });
+  $("exportCsvButton").addEventListener("click",()=>exportInventoryCsv());
+  $("exportSelectedButton").addEventListener("click",()=>exportInventoryCsv(state.assets.filter(a=>selectedAssetIds.has(a.id)),false));
+  $("selectAllAssets").addEventListener("change",e=>{
+    const visible=[...document.querySelectorAll("[data-select-asset]")].map(input=>input.dataset.selectAsset);
+    visible.forEach(id=>e.target.checked?selectedAssetIds.add(id):selectedAssetIds.delete(id));
+    renderInventory();
+  });
+  $("inventoryBody").addEventListener("change",e=>{
+    const input=e.target.closest("[data-select-asset]");
+    if(!input)return;
+    input.checked?selectedAssetIds.add(input.dataset.selectAsset):selectedAssetIds.delete(input.dataset.selectAsset);
+    renderInventory();
+  });
+  $("inventorySort").addEventListener("change",renderInventory);
+  $("printReportButton").addEventListener("click",()=>window.print());
+  $("copyAssetLink").addEventListener("click",async()=>{
+    if (!lastAssetLink) return;
+    try { await navigator.clipboard.writeText(lastAssetLink); showToast("Link da ficha copiado."); }
+    catch (_) { showToast("Não foi possível copiar automaticamente. Abra o QR Code pelo celular."); }
+  });
+  $("assetCardContent").addEventListener("click",async e=>{
+    const move=e.target.closest("[data-move-unit]");
+    if(move){openMovementForm(move.dataset.assetId,move.dataset.moveUnit);return;}
+    const button=e.target.closest("[data-copy-unit-link]");if(!button)return;
+    const unitId=button.dataset.copyUnitLink,asset=state.assets.find(a=>(a.units||[]).some(u=>u.id===unitId));if(!asset)return;
+    try{await navigator.clipboard.writeText(assetShareUrl(asset.id,unitId));showToast("Link da unidade copiado.");}
+    catch(_){showToast("Não foi possível copiar automaticamente.");}
+  });
+  $("inventoryBody").addEventListener("click",e=>{
+    const button=e.target.closest("[data-asset-card]");
+    if(button) openAssetCard(button.dataset.assetCard);
+  });
+  $("historyList").addEventListener("click",e=>{
+    const button=e.target.closest("[data-restore-revision]");
+    if(!button) return;
+    const revision=Number(button.dataset.restoreRevision);
+    if(!confirm("Restaurar a revisão "+revision+"? O estado atual será preservado no histórico antes da restauração.")) return;
+    button.disabled=true;
+    google.script.run.withSuccessHandler(response=>{
+      if(response&&response.ok){
+        syncRevision=Number(response.revision);
+        localStorage.setItem(SYNC_REVISION_KEY,String(syncRevision));
+        google.script.run.withSuccessHandler(result=>{
+          if(result&&result.ok){state=result.state;localStorage.setItem(STORAGE_KEY,JSON.stringify(state));render();closeModal("historyModal");showToast("Versão restaurada com sucesso.");}
+          else showToast("Restauração concluída, mas não foi possível atualizar a tela. Recarregue a aplicação.");
+        }).getStateForApp();
+      } else {button.disabled=false;showToast(response&&response.error||"Não foi possível restaurar.");}
+    }).withFailureHandler(()=>{button.disabled=false;showToast("Falha ao restaurar a versão.");}).restoreHistoryForApp(revision,syncRevision);
+  });
+  function openHashAsset() {
+    const match=window.location.hash.match(/^#asset=([^&]+)(?:&unit=([^&]+))?$/);
+    if(match)openAssetCard(decodeURIComponent(match[1]),match[2]?decodeURIComponent(match[2]):null);
+  }
+  window.addEventListener("hashchange",openHashAsset);
+  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
+  document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
+  $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
+  $("mobileMenu").addEventListener("click",() => $("sidebar").classList.toggle("open"));
+  $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
+  $("movementAssetId").addEventListener("change",movementTargetChanged);
+  $("movementUnitId").addEventListener("change",movementTargetChanged);
+  $("movementForm").addEventListener("submit",e=>{
+    e.preventDefault();
+    const asset=state.assets.find(a=>a.id===$("movementAssetId").value);if(!asset)return;
+    const individual=asset.trackingMode==="individual";
+    const unit=individual?(asset.units||[]).find(u=>u.id===$("movementUnitId").value):null;
+    if(individual&&!unit){showToast("Selecione uma unidade válida.");return;}
+    const origin=String(unit?unit.location||"":asset.location||"").trim();
+    const destination=$("movementDestination").value.trim();
+    if(!origin){showToast("Informe primeiro a localização atual do equipamento no cadastro.");return;}
+    if(!destination||destination===origin){showToast("O destino deve ser diferente da origem.");return;}
+    if(individual)unit.location=destination;else asset.location=destination;
+    state.movements=Array.isArray(state.movements)?state.movements:[];
+    state.movements.push({id:$("movementId").value,targetType:individual?"unit":"asset",assetId:asset.id,unitId:unit?unit.id:"",equipmentName:asset.name,quantity:individual?1:Number(asset.quantity),fromLocation:origin,toLocation:destination,effectiveDate:$("movementDate").value,responsible:$("movementResponsible").value.trim(),notes:$("movementNotes").value.trim(),createdAt:"",loggedBy:""});
+    saveState();render();closeModal("movementModal");showToast("Movimentação registrada e enviada para sincronização.");
+  });
+  $("assetTrackingMode").addEventListener("change",e=>{
+    if(e.target.value==="grouped"&&unitDrafts.length&&!confirm("Este item possui "+unitDrafts.length+" ficha(s) individual(is). Ao voltar para o controle agrupado, elas sairão do inventário ativo, mas continuarão disponíveis no histórico de versões. Deseja continuar?")){
+      e.target.value="individual";return;
+    }
+    renderUnitEditor();
+  });
+  $("assetQuantity").addEventListener("change",()=>{
+    if($("assetTrackingMode").value!=="individual")return;
+    const next=Math.max(1,Math.min(500,Number($("assetQuantity").value)||1));
+    if(next<unitDrafts.length&&!confirm("Você está reduzindo de "+unitDrafts.length+" para "+next+" unidade(s). As fichas excedentes sairão do inventário ativo e permanecerão no histórico de versões. Deseja continuar?")){
+      $("assetQuantity").value=unitDrafts.length;return;
+    }
+    renderUnitEditor();
+  });
+  $("unitEditorList").addEventListener("input",e=>{const el=e.target;if(el.matches("[data-unit-index][data-unit-field]")){const u=unitDrafts[Number(el.dataset.unitIndex)];if(u)u[el.dataset.unitField]=el.dataset.unitField==="purchaseValue"?Math.max(0,Number(el.value)||0):el.value;}});
+  $("unitEditorList").addEventListener("change",e=>{const el=e.target;if(el.matches("[data-unit-index][data-unit-field]")){const u=unitDrafts[Number(el.dataset.unitIndex)];if(u)u[el.dataset.unitField]=el.dataset.unitField==="purchaseValue"?Math.max(0,Number(el.value)||0):el.value;}});
+  $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); openModal("purchaseModal"); });
+  document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
+  document.querySelectorAll(".modal-backdrop").forEach(backdrop => backdrop.addEventListener("click",e => { if (e.target === backdrop) closeModal(backdrop.id); }));
+  $("assetForm").addEventListener("submit",e => {
+    e.preventDefault();
+    const id = $("assetId").value;
+    const previous = id ? state.assets.find(a=>a.id===id) : null;
+    const trackingMode=$("assetTrackingMode").value;
+    const units=collectUnitDrafts();
+    const quantity=trackingMode==="individual"?units.length:Math.max(1,Number($("assetQuantity").value));
+    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity,trackingMode,units,patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),location:$("assetLocation").value.trim(),acquiredAt:$("assetAcquiredAt").value,supplier:$("assetSupplier").value.trim(),purchaseValue:Math.max(0,Number($("assetPurchaseValue").value)||0)};
+    if (previous) record.history = previous.history || [];
+    if (!record.name || !record.category) return;
+    if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
+    saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
+  });
+  $("purchaseForm").addEventListener("submit",e => {
+    e.preventDefault();
+    const id = $("purchaseId").value;
+    const record = {id:id || uid(),name:$("purchaseName").value.trim(),priority:$("purchasePriority").value,quantity:Math.max(1,Number($("purchaseQuantity").value)),value:Math.max(0,Number($("purchaseValue").value)),status:$("purchaseStatus").value,url:safeUrl($("purchaseUrl").value),notes:$("purchaseNotes").value.trim()};
+    if (!record.name) return;
+    if (id) state.purchases = state.purchases.map(p => p.id === id ? record : p); else state.purchases.push(record);
+    saveState(); render(); closeModal("purchaseModal"); showToast(id ? "Compra atualizada." : "Compra adicionada.");
+  });
+  function savePatrimonyField(input, notify = false) {
+    const asset = state.assets.find(a => a.id === input.dataset.id);
+    if (!asset) return;
+    const value = input.value.trim();
+    if (asset.patrimony === value) return;
+    asset.patrimony = value;
+    saveState();
+    renderOverview();
+    if (notify) showToast("Número patrimonial salvo.");
+  }
+  // O número patrimonial é editado diretamente na célula, sem abrir o formulário do lápis.
+  $("inventoryBody").addEventListener("input",e => {
+    const input = e.target.closest('[data-asset-field="patrimony"]');
+    if (input) savePatrimonyField(input);
+  });
+  $("inventoryBody").addEventListener("change",e => {
+    const input = e.target.closest("[data-patrimony]");
+    if (input) {
+      savePatrimonyField(input, true);
+      input.value = input.value.trim();
+    }
+  });
+  $("inventoryBody").addEventListener("keydown",e => {
+    const input = e.target.closest("[data-patrimony]");
+    if (input && e.key === "Enter") {
+      e.preventDefault();
+      input.blur();
+    }
+  });
+  function updateInlineField(kind, input) {
+    const id = input.dataset.id;
+    const field = input.dataset[kind + "Field"];
+    const list = kind === "asset" ? state.assets : state.purchases;
+    const record = list.find(item => item.id === id);
+    if (!record || !field) return;
+    let value = input.value;
+    if (field === "url") {
+      value = safeUrl(value);
+      if (input.value.trim() && !value) {
+        input.setCustomValidity("Insira um link começando com https:// ou http://");
+        input.reportValidity();
+        return;
+      }
+      input.setCustomValidity("");
+    } else if (field === "quantity") {
+      value = Math.max(1, Math.floor(Number(value) || 1));
+      input.value = value;
+    } else if (field === "value") {
+      value = Math.max(0, Number(value) || 0);
+      input.value = value;
+    } else {
+      value = String(value).trim();
+    }
+    if (field === "name" && !value) { input.value = record.name; return; }
+    if (record[field] === value) return;
+    record[field] = value;
+    saveState();
+    if (kind === "asset") renderOverview();
+    else {
+      const row = input.closest("tr");
+      const totalCell = row && row.querySelector("[data-purchase-total]");
+      if (totalCell) totalCell.textContent = money(Number(record.quantity) * Number(record.value));
+      const urlLink = row && row.querySelector(".open-link");
+      if (urlLink && field === "url") {
+        urlLink.href = value || "#";
+        urlLink.classList.toggle("is-disabled", !value);
+        urlLink.setAttribute("aria-disabled", value ? "false" : "true");
+      }
+      renderOverview();
+      const total = state.purchases.reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
+      $("purchaseTotal").textContent = money(total);
+      $("highPriorityCount").textContent = state.purchases.filter(p => p.priority === "Alta" && p.status !== "Comprado").length;
+      $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
+    }
+    if (field === "url") {
+      const row = input.closest("tr");
+      const link = row && row.querySelector(".open-link");
+      if (link) {
+        link.href = value || "#";
+        link.classList.toggle("is-disabled", !value);
+        link.setAttribute("aria-disabled", value ? "false" : "true");
+      }
+    }
+    const summary=input.closest("tr")?.querySelector(".mobile-card-toggle > span:first-child"); if(summary){summary.firstChild.textContent=record.name; const small=summary.querySelector("small"); if(small)small.textContent=kind==="asset"?record.quantity+" un. · "+record.condition:money(Number(record.quantity)*Number(record.value))+" · "+record.priority;}
+    showToast("Alteração salva.");
+  }
+  $("inventoryBody").addEventListener("change",e => {
+    const input = e.target.closest("[data-asset-field]");
+    if (input) updateInlineField("asset", input);
+  });
+  $("purchasesBody").addEventListener("change",e => {
+    const input = e.target.closest("[data-purchase-field]");
+    if (input) updateInlineField("purchase", input);
+  });
+  $("inventoryBody").addEventListener("keydown",e => {
+    if (e.key === "Enter" && e.target.matches("[data-asset-field]")) {
+      e.preventDefault(); e.target.blur();
+    }
+  });
+  $("purchasesBody").addEventListener("keydown",e => {
+    if (e.key === "Enter" && e.target.matches("[data-purchase-field]")) {
+      e.preventDefault(); e.target.blur();
+    }
+  });
+
+  $("inventoryBody").addEventListener("click",e => {
+    const edit = e.target.closest("[data-edit-asset]");
+    const del = e.target.closest("[data-delete-asset]");
+    const move = e.target.closest("[data-move-asset]");
+    if (edit) editAsset(edit.dataset.editAsset);
+    if (move) openMovementForm(move.dataset.moveAsset);
+    if (del) {
+      const asset = state.assets.find(a => a.id === del.dataset.deleteAsset);
+      if (asset && confirm('Excluir "' + asset.name + '" do inventário?')) {
+        state.assets = state.assets.filter(a => a.id !== asset.id); saveState(); render(); showToast("Equipamento excluído.");
+      }
+    }
+  });
+  $("purchasesBody").addEventListener("click",e => {
+    const edit = e.target.closest("[data-edit-purchase]");
+    const del = e.target.closest("[data-delete-purchase]");
+    if (edit) editPurchase(edit.dataset.editPurchase);
+    if (del) {
+      const purchase = state.purchases.find(p => p.id === del.dataset.deletePurchase);
+      if (purchase && confirm('Excluir "' + purchase.name + '" do plano de compras?')) {
+        state.purchases = state.purchases.filter(p => p.id !== purchase.id); saveState(); render(); showToast("Compra removida.");
+      }
+    }
+  });
+  ["inventorySearch","categoryFilter","conditionFilter"].forEach(id => $(id).addEventListener(id === "inventorySearch" ? "input" : "change",renderInventory));
+  ["purchaseSearch","priorityFilter","purchaseStatusFilter"].forEach(id => $(id).addEventListener(id === "purchaseSearch" ? "input" : "change",renderPurchases));
+
+  $("backupButton").addEventListener("click",() => {
+    const blob = new Blob([JSON.stringify({app:"Patrimônio da Mídia",version:APP_VERSION,exportedAt:new Date().toISOString(),...state},null,2)],{type:"application/json"});
+    const url = URL.createObjectURL(blob); const link = document.createElement("a");
+    link.href = url; link.download = "backup-patrimonio-midia-" + new Date().toISOString().slice(0,10) + ".json"; link.click(); URL.revokeObjectURL(url);
+    showToast("Backup exportado.");
+  });
+  function validateImportedState(data) {
+    if (!data || !Array.isArray(data.assets) || !Array.isArray(data.purchases)) throw new Error("O arquivo precisa conter as listas de equipamentos e compras.");
+    const checkList = (items, kind) => {
+      const ids = new Set();
+      items.forEach((item,index) => {
+        if (!item || typeof item !== "object" || !String(item.id || "").trim() || !String(item.name || "").trim()) throw new Error("Registro " + (index+1) + " de " + kind + " sem ID ou nome.");
+        const id = String(item.id).trim();
+        if (ids.has(id)) throw new Error("ID duplicado em " + kind + ": " + id);
+        ids.add(id);
+        if (!Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1) throw new Error("Quantidade inválida em " + item.name + ".");
+        if (kind === "equipamentos") {
+          if (!String(item.category || "").trim()) throw new Error("Categoria ausente em " + item.name + ".");
+          if (item.condition && !["Bom","Regular","Danificado","Em manutenção","Não informado"].includes(item.condition)) throw new Error("Conservação inválida em " + item.name + ".");
+          if (item.purchaseValue !== undefined && (!Number.isFinite(Number(item.purchaseValue)) || Number(item.purchaseValue) < 0)) throw new Error("Valor de aquisição inválido em " + item.name + ".");
+          if (item.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(item.acquiredAt))) throw new Error("Data de aquisição inválida em " + item.name + ".");
+        } else {
+          if (!["Alta","Média","Baixa"].includes(item.priority)) throw new Error("Prioridade inválida em " + item.name + ".");
+          if (!["Pendente","Comprado"].includes(item.status)) throw new Error("Situação inválida em " + item.name + ".");
+          if (!Number.isFinite(Number(item.value)) || Number(item.value) < 0) throw new Error("Valor inválido em " + item.name + ".");
+        }
+        if (item.url && !safeUrl(item.url)) throw new Error("Link inválido em " + item.name + ".");
+      });
+    };
+    checkList(data.assets,"equipamentos");
+    checkList(data.purchases,"compras");
+    return {
+      assets:data.assets.map(a=>({...a,trackingMode:a.trackingMode||"grouped",units:Array.isArray(a.units)?a.units:[],location:String(a.location||""),acquiredAt:String(a.acquiredAt||""),supplier:String(a.supplier||""),purchaseValue:Number(a.purchaseValue)||0})),
+      purchases:data.purchases.map(p=>({...p})),
+      movements:Array.isArray(data.movements)?data.movements:[]
+    };
+  }
+  $("importFile").addEventListener("change",async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const imported = validateImportedState(JSON.parse(await file.text()));
+      const currentTypes = state.assets.length + state.purchases.length;
+      const importedTypes = imported.assets.length + imported.purchases.length;
+      const message = "Prévia do backup\\n\\nEquipamentos: " + imported.assets.length + "\\nCompras: " + imported.purchases.length + "\\nRegistros atuais: " + currentTypes + "\\nRegistros no backup: " + importedTypes + "\\n\\nA importação substituirá os dados locais e tentará sincronizar a revisão atual. Continue?";
+      if (!confirm(message)) return;
+      state = imported;
+      saveState(); render();
+      showToast("Backup validado e importado. A sincronização será iniciada.");
+    } catch(error) {
+      showToast("Backup rejeitado: " + (error.message || "formato inválido"));
+    } finally { e.target.value = ""; }
+  });
+
+  function exitPresentation() {
+    document.body.classList.remove("presentation-mode");
+    const exit = document.querySelector(".presentation-exit"); if (exit) exit.remove();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(()=>{});
+  }
+  $("presentationButton").addEventListener("click",async() => {
+    document.body.classList.add("presentation-mode");
+    const exit = document.createElement("button"); exit.className = "presentation-exit"; exit.textContent = "Sair da apresentação ×";
+    exit.addEventListener("click",exitPresentation); document.body.appendChild(exit);
+    try { if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch(error) { /* Tela cheia pode não ser permitida pelo navegador. */ }
+  });
+  document.addEventListener("keydown",e => { if (e.key === "Escape" && document.body.classList.contains("presentation-mode") && !document.fullscreenElement) exitPresentation(); });
+  document.addEventListener("fullscreenchange",() => { if (!document.fullscreenElement && document.body.classList.contains("presentation-mode")) exitPresentation(); });
+
+  document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
+  render();
+  loadFromCloud();
+})();
+</script>

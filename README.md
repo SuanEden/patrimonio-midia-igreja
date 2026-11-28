@@ -1,33 +1,91 @@
 # Patrimônio da Mídia
 
-Sistema simples para organizar o inventário, a identificação patrimonial e o plano de compras dos equipamentos da equipe de mídia.
+Sistema de gestão patrimonial da equipe de mídia: inventário, conservação, identificação patrimonial e plano de compras.
+
+## Arquitetura preparada nesta branch
+
+- **Interface:** Google Apps Script HTML Service.
+- **Backend:** Google Apps Script (runtime V8).
+- **Dados:** Google Sheets.
+- **Código-fonte e versionamento:** GitHub.
+- **Publicação:** Google Apps Script; sincronização por `clasp`.
+
+A branch `migration/gas-html-service` prepara a migração. A versão publicada não é alterada automaticamente por commits no GitHub.
 
 ## Estrutura
 
-- **Visão geral:** resumo do inventário, conservação e próximas aquisições.
-- **Inventário:** cadastro dos equipamentos, quantidades, estado de conservação e número patrimonial editável diretamente na tabela.
-- **Plano de compras:** prioridade, quantidade, valor unitário estimado, total calculado e situação da compra.
+- `apps-script/Code.js`: rotas HTML Service, leitura/gravação, validação, controle de revisão e snapshots.
+- `apps-script/index.html`: shell da interface.
+- `apps-script/Styles.html`: estilos.
+- `apps-script/Client.html`: lógica de interface e sincronização.
+- `index.html`, `style.css`, `script.js`: versão web anterior, mantida durante a transição.
 
-## Tecnologias
+## Proteção de dados
 
-HTML, CSS e JavaScript puro. Os dados são salvos no `localStorage` do navegador, sem servidor ou banco de dados.
+A nova interface utiliza revisão otimista. Cada gravação informa a revisão que o dispositivo leu. Se outro dispositivo já tiver gravado uma revisão mais nova, o backend rejeita a gravação e devolve um conflito; ele não substitui silenciosamente os dados mais recentes.
 
-## Publicação no GitHub Pages
+Antes de publicar:
+1. Confirme a propriedade de script `PATRIMONIO_SPREADSHEET_ID` apontando para a planilha existente.
+2. Confirme que os backups pré-migração continuam preservados.
+3. Não execute gravação inicial antes de comparar os dados.
+4. Publique como nova versão do Web App e teste em uma cópia controlada primeiro.
 
-1. Abra **Settings → Pages** no repositório.
-2. Em **Build and deployment**, selecione **Deploy from a branch**.
-3. Escolha a branch **main** e a pasta **/(root)**.
-4. Salve e aguarde a publicação.
-5. O endereço será `https://suaneden.github.io/patrimonio-midia-igreja/`.
+## Desenvolvimento
 
-## Importante sobre os dados
+Pré-requisitos: Node.js e `@google/clasp`.
 
-O armazenamento local é específico do navegador e do dispositivo. Para preservar ou transferir os registros, use **Exportar backup** e guarde o arquivo JSON. Para continuar os mesmos dados em outro dispositivo, importe esse backup nele.
+```bash
+cd apps-script
+clasp login
+clasp pull
+clasp push
+clasp deploy
+```
 
-A lista inicial foi carregada com os itens e quantidades informados pela equipe. Os estados de conservação não informados foram marcados como **Não informado**; o estabilizador foi marcado como **Danificado**, conforme a descrição recebida.
+A implantação exige autorização da conta Google proprietária do projeto. Não publique em produção sem concluir a homologação descrita em `MIGRACAO_GAS.md`.
 
-## Estrutura de arquivos
+## Backup conhecido em 28/11/2026
 
-- `index.html`
-- `style.css`
-- `script.js`
+Foram localizadas duas cópias independentes intituladas **BACKUP — Patrimônio da Mídia — 2026-11-28 (pré-migração)**. Ambas contêm 21 tipos de equipamentos e 34 unidades, com o plano de compras vazio. A planilha operacional **Patrimônio da Mídia** apresenta os mesmos registros no conteúdo exportado. Mantenha essas cópias preservadas; não as sobrescreva.
+
+## Funcionalidades em desenvolvimento nesta branch
+
+- Sincronização por revisão otimista com serialização de gravações no cliente.
+- Snapshots anteriores à gravação, rollback em falha parcial e restauração de versões.
+- Validação de integridade no backend e antes de importar backups.
+- Campos de localização e dados de aquisição dos equipamentos.
+- Gráficos calculados com os registros reais de conservação, categoria e compras.
+- Ficha patrimonial com QR Code, exportação CSV compatível com Excel e impressão para PDF.
+- Histórico de versões com data, autoria quando disponibilizada pelo Google Apps Script e restauração controlada.
+- Ordenação do inventário e seleção múltipla para exportação.
+
+Os recursos desta branch ainda precisam de homologação em uma cópia de teste. Consulte `MIGRACAO_GAS.md` para separar implementação, validação e publicação.
+
+
+## Evolução funcional e visual — 28/11/2026
+
+- Painel de acompanhamento lista equipamentos danificados e em manutenção, incluindo quantidade e localização, com atualização pelos dados reais.
+- Conflitos entre dispositivos agora apresentam as duas versões e permitem baixar backups separados antes da escolha.
+- A equipe pode manter a versão local e enviá-la sobre a revisão atual ou adotar a versão da nuvem; ambas as rotas preservam um backup da versão substituída.
+- Enquanto houver conflito, novas alterações continuam salvas localmente, mas a sincronização automática fica suspensa até a resolução explícita.
+- Identidade visual recebeu estilos dedicados para alertas, estados e tema escuro.
+
+Versão de interface: **1.5.0**.
+
+- Formulários de cadastro, ficha QR e histórico agora aparecem integrados às próprias páginas, sem bloquear a navegação com janelas sobrepostas.
+- Painel de atenção destaca equipamentos danificados e em manutenção.
+- Conflitos de sincronização têm resolução explícita com backups locais e remotos.
+
+- Modelo híbrido (v1.4.0): itens podem ser agrupados ou rastreados individualmente. Equipamentos individuais recebem ficha própria com patrimônio, número de série, conservação, localização, aquisição, fornecedor, valor e observações.
+- A persistência das unidades ocorre em aba separada "Unidades patrimoniais", preservando a estrutura e os registros históricos da relação agrupada original.
+- Os 21 tipos e 34 unidades da relação inicial continuam agrupados até que a equipe escolha quais devem ser individualizados; nenhuma unidade antiga recebe número patrimonial ou série inventados.
+
+- QR Code por unidade: além da ficha do tipo patrimonial, cada unidade individual possui QR Code e link próprios para abrir sua ficha diretamente.
+- Busca do inventário também encontra patrimônio, número de série e localização das unidades.
+- A conservação individual alimenta os alertas do dashboard; quantidades individuais não podem ser alteradas por edição rápida, somente pela gestão das fichas.
+- Reduções de quantidade e retorno ao controle agrupado exigem confirmação; as versões anteriores permanecem recuperáveis pelo histórico.
+
+- Gestão de movimentações (v1.5.0): transferências individuais por unidade e transferências de lote completo para itens agrupados.
+- Cada registro guarda data efetiva, origem, destino, responsável informado, observações, data/hora de registro e usuário Google que gravou quando disponibilizado pelo Apps Script.
+- O histórico é append-only: o backend rejeita edição ou remoção de registros anteriores. Movimentações e localizações integram snapshots, backup JSON e sincronização por revisão.
+- A restauração de snapshots preserva o livro de movimentações e reaplica as localizações registradas no ledger.
