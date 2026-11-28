@@ -5,7 +5,8 @@ const SHEETS = {
   assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','Localização','Data de aquisição','Fornecedor','Valor de aquisição','Controle']},
   units: {name:'Unidades patrimoniais', headers:['ID da unidade','ID do tipo','Identificação','Número patrimonial','Número de série','Conservação','Localização','Data de aquisição','Fornecedor','Valor de aquisição','Observações']},
   purchases: {name:'Compras', headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']},
-  history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON','Usuário']}
+  history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON','Usuário']},
+  movements: {name:'Movimentações', headers:['ID','Data/hora do registro','Data efetiva','Tipo de alvo','ID do tipo','ID da unidade','Equipamento','Quantidade','Origem','Destino','Responsável','Registrado por','Observações']}
 };
 
 function doGet(e) {
@@ -47,8 +48,10 @@ function saveStateForApp(data, baseRevision) {
     if (Number(baseRevision) !== currentRevision) {
       return {ok:false,conflict:true,revision:currentRevision,state:readState_()};
     }
-    validateState_(data);
     const previousState = readState_();
+    if(!data || !Array.isArray(data.assets) || !Array.isArray(data.purchases))throw new Error('Estrutura de dados inválida.');
+    prepareMovements_(data, previousState);
+    validateState_(data);
     const nextRevision = currentRevision + 1;
     appendSnapshot_(currentRevision, JSON.stringify(previousState));
     try {
@@ -95,12 +98,77 @@ function saveStateUnlocked_(data) {
     p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
     Number(p.value) || 0, p.status || 'Pendente', p.url || '', p.notes || ''
   ]));
+  writeSheet_(ss, SHEETS.movements, (data.movements || []).map(m => [
+    m.id || '', m.createdAt || '', m.effectiveDate || '', m.targetType || '', m.assetId || '', m.unitId || '',
+    m.equipmentName || '', Number(m.quantity) || 1, m.fromLocation || '', m.toLocation || '',
+    m.responsible || '', m.loggedBy || '', m.notes || ''
+  ]));
+  writeSheet_(ss, SHEETS.movements, (data.movements || []).map(m => [
+    m.id || '', m.createdAt || '', m.effectiveDate || '', m.targetType || '', m.assetId || '', m.unitId || '',
+    m.equipmentName || '', Number(m.quantity) || 1, m.fromLocation || '', m.toLocation || '',
+    m.responsible || '', m.loggedBy || '', m.notes || ''
+  ]));
+}
+
+function prepareMovements_(data, previousState) {
+  const previous = Array.isArray(previousState.movements) ? previousState.movements : [];
+  if (!Array.isArray(data.movements)) data.movements = previous.slice();
+  const incoming = data.movements;
+  if (incoming.length < previous.length) throw new Error('O histórico de movimentações é imutável e não pode ser reduzido.');
+  for (let i=0;i<previous.length;i++) {
+    if (JSON.stringify(incoming[i]) !== JSON.stringify(previous[i])) throw new Error('Movimentações anteriores não podem ser alteradas ou removidas.');
+  }
+  const oldAssets = new Map(previousState.assets.map(a=>[String(a.id),a]));
+  const nextAssets = new Map(data.assets.map(a=>[String(a.id),a]));
+  const actor = getActor_();
+  incoming.slice(previous.length).forEach(m=>{
+    const oldAsset=oldAssets.get(String(m.assetId)),nextAsset=nextAssets.get(String(m.assetId));
+    if(!oldAsset||!nextAsset)throw new Error('O equipamento da movimentação precisa existir antes e depois da operação.');
+    let oldLocation='',nextLocation='';
+    if(m.targetType==='unit'){
+      if(oldAsset.trackingMode!=='individual'||nextAsset.trackingMode!=='individual')throw new Error('Movimentação individual exige equipamento em controle individual.');
+      const oldUnit=(oldAsset.units||[]).find(u=>String(u.id)===String(m.unitId));
+      const nextUnit=(nextAsset.units||[]).find(u=>String(u.id)===String(m.unitId));
+      if(!oldUnit||!nextUnit)throw new Error('A unidade precisa existir antes e depois da movimentação.');
+      oldLocation=String(oldUnit.location||'').trim();nextLocation=String(nextUnit.location||'').trim();
+      m.quantity=1;
+    } else {
+      if(nextAsset.trackingMode==='individual')throw new Error('Para equipamentos individuais, selecione a unidade específica.');
+      oldLocation=String(oldAsset.location||'').trim();nextLocation=String(nextAsset.location||'').trim();
+      if(Number(m.quantity)!==Number(oldAsset.quantity))throw new Error('No controle agrupado, a movimentação deve abranger todo o lote. Individualize os itens para movimentar apenas parte deles.');
+      m.unitId='';
+    }
+    if(String(m.fromLocation||'').trim()!==oldLocation)throw new Error('A origem informada não corresponde à localização atual do equipamento.');
+    if(String(m.toLocation||'').trim()!==nextLocation||!nextLocation||nextLocation===oldLocation)throw new Error('O destino precisa ser diferente da localização atual e estar atualizado no inventário.');
+    m.equipmentName=String(nextAsset.name);
+    m.createdAt=new Date().toISOString();
+    m.loggedBy=actor;
+    m.responsible=String(m.responsible||'').trim();
+    m.fromLocation=oldLocation;
+    m.toLocation=nextLocation;
+    m.notes=String(m.notes||'').trim();
+  });
 }
 
 function validateState_(data) {
   if (!data || !Array.isArray(data.assets) || !Array.isArray(data.purchases)) {
     throw new Error('Estrutura de dados inválida.');
   }
+  if (data.movements !== undefined && !Array.isArray(data.movements)) throw new Error('Histórico de movimentações inválido.');
+  const movementIds = new Set();
+  (data.movements || []).forEach((m,i)=>{
+    if(!m || typeof m!=='object' || !String(m.id||'').trim())throw new Error('Movimentação sem identificador na posição '+(i+1)+'.');
+    if(movementIds.has(String(m.id)))throw new Error('ID de movimentação duplicado: '+m.id+'.');
+    movementIds.add(String(m.id));
+    if(!['asset','unit'].includes(m.targetType))throw new Error('Tipo de alvo inválido na movimentação '+m.id+'.');
+    if(!String(m.assetId||'').trim() || !String(m.equipmentName||'').trim())throw new Error('Equipamento ausente na movimentação '+m.id+'.');
+    if(m.targetType==='unit'&&!String(m.unitId||'').trim())throw new Error('Unidade ausente na movimentação '+m.id+'.');
+    if(!Number.isInteger(Number(m.quantity))||Number(m.quantity)<1)throw new Error('Quantidade inválida na movimentação '+m.id+'.');
+    if(!String(m.fromLocation||'').trim()||!String(m.toLocation||'').trim()||String(m.fromLocation)===String(m.toLocation))throw new Error('Origem e destino inválidos na movimentação '+m.id+'.');
+    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(m.effectiveDate||'')))throw new Error('Data efetiva inválida na movimentação '+m.id+'.');
+    if(!String(m.responsible||'').trim())throw new Error('Responsável ausente na movimentação '+m.id+'.');
+    if(String(m.notes||'').length>500)throw new Error('Observação muito longa na movimentação '+m.id+'.');
+  });
   const ids = new Set();
   const allUnitIds = new Set(), unitPatrimonies = new Set();
   data.assets.forEach((a, i) => {
@@ -167,6 +235,12 @@ function readState_() {
     unitsByAsset.get(assetId).push({id:String(r[0]),label:String(r[2]||''),patrimony:String(r[3]||''),serialNumber:String(r[4]||''),condition:String(r[5]||'Não informado'),location:String(r[6]||''),acquiredAt:String(r[7]||''),supplier:String(r[8]||''),purchaseValue:Number(r[9])||0,notes:String(r[10]||'')});
   });
   result.assets.forEach(a=>{a.units=unitsByAsset.get(a.id)||[];});
+  result.movements = readSheet_(ss, SHEETS.movements).map(r=>({
+    id:String(r[0]||''),createdAt:r[1] instanceof Date?r[1].toISOString():String(r[1]||''),
+    effectiveDate:String(r[2]||''),targetType:String(r[3]||''),assetId:String(r[4]||''),unitId:String(r[5]||''),
+    equipmentName:String(r[6]||''),quantity:Number(r[7])||1,fromLocation:String(r[8]||''),toLocation:String(r[9]||''),
+    responsible:String(r[10]||''),loggedBy:String(r[11]||''),notes:String(r[12]||'')
+  }));
   return result;
 }
 
@@ -258,6 +332,16 @@ function getHistoryForApp(limit) {
 }
 
 /** Restaura um snapshot somente se o dispositivo ainda estiver na revisão atual. */
+function applyMovementLocations_(state, movements) {
+  const assets=new Map(state.assets.map(a=>[String(a.id),a]));
+  (movements||[]).forEach(m=>{
+    const a=assets.get(String(m.assetId));if(!a)return;
+    if(m.targetType==='unit'){
+      const u=(a.units||[]).find(x=>String(x.id)===String(m.unitId));if(u)u.location=String(m.toLocation||'');
+    }else if(a.trackingMode!=='individual'){a.location=String(m.toLocation||'');}
+  });
+}
+
 function restoreHistoryForApp(targetRevision, baseRevision) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -270,8 +354,10 @@ function restoreHistoryForApp(targetRevision, baseRevision) {
     const row = rows.find(r => Number(r[0]) === Number(targetRevision));
     if (!row) throw new Error('A versão solicitada não está mais disponível.');
     const target = JSON.parse(String(row[2] || '{}'));
-    validateState_(target);
     const previous = readState_();
+    target.movements = Array.isArray(previous.movements) ? previous.movements.slice() : (Array.isArray(target.movements)?target.movements:[]);
+    applyMovementLocations_(target, target.movements);
+    validateState_(target);
     appendSnapshot_(currentRevision, JSON.stringify(previous));
     const nextRevision = currentRevision + 1;
     try {
