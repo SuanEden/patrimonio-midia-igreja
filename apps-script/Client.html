@@ -105,6 +105,11 @@
           clearSyncConflict();
           syncRevision = Number(response.revision || syncRevision);
           localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
+          if(response.state && Array.isArray(response.state.movements)){
+            const pendingMovements=(state.movements||[]).slice(response.state.movements.length);
+            state.movements=response.state.movements.concat(pendingMovements);
+            localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+          }
           if (versionAtStart !== localChangeVersion || syncRequested) {
             document.querySelector(".save-state").innerHTML = "<i></i> Há alterações pendentes…";
             syncToCloud();
