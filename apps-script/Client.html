@@ -577,8 +577,20 @@
   $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
   $("mobileMenu").addEventListener("click",() => $("sidebar").classList.toggle("open"));
   $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
-  $("assetTrackingMode").addEventListener("change",renderUnitEditor);
-  $("assetQuantity").addEventListener("change",()=>{if($("assetTrackingMode").value==="individual")renderUnitEditor();});
+  $("assetTrackingMode").addEventListener("change",e=>{
+    if(e.target.value==="grouped"&&unitDrafts.length&&!confirm("Este item possui "+unitDrafts.length+" ficha(s) individual(is). Ao voltar para o controle agrupado, elas sairão do inventário ativo, mas continuarão disponíveis no histórico de versões. Deseja continuar?")){
+      e.target.value="individual";return;
+    }
+    renderUnitEditor();
+  });
+  $("assetQuantity").addEventListener("change",()=>{
+    if($("assetTrackingMode").value!=="individual")return;
+    const next=Math.max(1,Math.min(500,Number($("assetQuantity").value)||1));
+    if(next<unitDrafts.length&&!confirm("Você está reduzindo de "+unitDrafts.length+" para "+next+" unidade(s). As fichas excedentes sairão do inventário ativo e permanecerão no histórico de versões. Deseja continuar?")){
+      $("assetQuantity").value=unitDrafts.length;return;
+    }
+    renderUnitEditor();
+  });
   $("unitEditorList").addEventListener("input",e=>{const el=e.target;if(el.matches("[data-unit-index][data-unit-field]")){const u=unitDrafts[Number(el.dataset.unitIndex)];if(u)u[el.dataset.unitField]=el.dataset.unitField==="purchaseValue"?Math.max(0,Number(el.value)||0):el.value;}});
   $("unitEditorList").addEventListener("change",e=>{const el=e.target;if(el.matches("[data-unit-index][data-unit-field]")){const u=unitDrafts[Number(el.dataset.unitIndex)];if(u)u[el.dataset.unitField]=el.dataset.unitField==="purchaseValue"?Math.max(0,Number(el.value)||0):el.value;}});
   $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); openModal("purchaseModal"); });
