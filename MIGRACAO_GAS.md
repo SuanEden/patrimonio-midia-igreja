@@ -75,7 +75,7 @@ Não editar ou apagar os backups.
 
 - Nenhuma publicação foi realizada; a implantação exige autorização no projeto Google Apps Script e confirmação da propriedade da planilha operacional.
 - A extensão de colunas na aba Patrimônios precisa ser conferida em uma cópia de teste antes de tocar na planilha operacional.
-- Os testes automatizados de integridade e sintaxe estão no GitHub Actions; a execução do workflow após os commits ainda precisa ser confirmada.
+- GitHub Actions validado no último commit: sintaxe do backend e do cliente aprovada, includes do HTML Service verificados e 12 testes de integridade aprovados.
 - QR Code depende de serviço externo de geração de imagem (QuickChart); o QR contém somente o link da ficha com o ID do equipamento.
 - O relatório PDF é produzido pelo recurso de impressão do navegador; o CSV pode ser aberto no Excel.
 - Testes reais de navegador, mobile, duas sessões simultâneas, restauração e comparação dos dados reais continuam obrigatórios.
