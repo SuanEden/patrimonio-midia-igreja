@@ -137,3 +137,30 @@ test("alterações que removem fichas individuais pedem confirmação",()=>{
   assert.ok(client.includes("continuar?"));
   assert.ok(client.includes("fichas excedentes sairão do inventário ativo"));
 });
+
+test("movimentações têm aba própria e são incluídas no estado sincronizado",()=>{
+  assert.ok(backend.includes("name:'Movimentações'"));
+  assert.ok(backend.includes("SHEETS.movements"));
+  assert.ok(backend.includes("data.movements"));
+  assert.ok(backend.includes("prepareMovements_"));
+  assert.ok(client.includes("state.movements.push"));
+  assert.ok(client.includes("function renderMovements"));
+  assert.ok(html.includes('id="movementHistoryList"'));
+});
+test("movimentação individual exige unidade e registra origem, destino e responsável",()=>{
+  for(const token of ["targetType==='unit'","m.unitId","m.fromLocation","m.toLocation","m.responsible","m.effectiveDate"])assert.ok(backend.includes(token),token);
+  for(const token of ["movementUnitId","movementOrigin","movementDestination","movementResponsible","movementDate"])assert.ok(html.includes('id="'+token+'"'),token);
+});
+test("movimentação de item agrupado só permite transferir o lote completo",()=>{
+  assert.ok(backend.includes("movimentação deve abranger todo o lote"));
+  assert.ok(client.includes("Será movimentado o lote completo"));
+});
+test("histórico de movimentações é append-only e a autoria técnica vem do servidor",()=>{
+  assert.ok(backend.includes("não podem ser alteradas ou removidas"));
+  assert.ok(backend.includes("m.loggedBy=actor"));
+  assert.ok(backend.includes("m.createdAt=new Date().toISOString()"));
+});
+test("restauração de snapshot preserva movimentações e reaplica a última localização",()=>{
+  assert.ok(backend.includes("applyMovementLocations_"));
+  assert.ok(backend.includes("target.movements = Array.isArray(previous.movements)"));
+});
