@@ -1,0 +1,38 @@
+name: Validate migration sources
+
+on:
+  push:
+    branches: [migration/gas-html-service]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Apps Script backend syntax
+        run: node --check apps-script/Code.js
+      - name: Check embedded client syntax and HTML Service includes
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const html = fs.readFileSync('apps-script/index.html', 'utf8');
+          const client = fs.readFileSync('apps-script/Client.html', 'utf8');
+          const match = client.match(/<script>([\s\S]*)<\/script>/);
+          if (!match) throw new Error('Client.html precisa conter um bloco script');
+          new vm.Script(match[1], {filename:'Client.html'});
+          for (const token of ["include('Styles')", "include('Client')"]) {
+            if (!html.includes(token)) throw new Error('Include ausente: ' + token);
+          }
+          const backend = fs.readFileSync('apps-script/Code.js','utf8');
+          for (const token of ['saveStateForApp','getStateForApp','REVISION_KEY','conflict:true']) {
+            if (!backend.includes(token)) throw new Error('Proteção ausente: ' + token);
+          }
+          if (backend.includes('sh.clearContents()')) throw new Error('clearContents não deve ser usado');
+          console.log('HTML Service e controles de revisão verificados.');
+          NODE
