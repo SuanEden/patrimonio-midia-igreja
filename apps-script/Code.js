@@ -143,7 +143,7 @@ function validateState_(data) {
 
 function readState_() {
   const ss = getSpreadsheet_();
-  return {
+  const result = {
     assets: readSheet_(ss, SHEETS.assets).map(r => ({
       id:String(r[0]), name:String(r[1]), category:String(r[2]), quantity:Number(r[3]) || 1,
       patrimony:String(r[4] || ''), condition:String(r[5] || 'Não informado'),
