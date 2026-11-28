@@ -160,7 +160,7 @@ function validateState_(data) {
     if(m.targetType==='unit'&&!String(m.unitId||'').trim())throw new Error('Unidade ausente na movimentação '+m.id+'.');
     if(!Number.isInteger(Number(m.quantity))||Number(m.quantity)<1)throw new Error('Quantidade inválida na movimentação '+m.id+'.');
     if(!String(m.fromLocation||'').trim()||!String(m.toLocation||'').trim()||String(m.fromLocation)===String(m.toLocation))throw new Error('Origem e destino inválidos na movimentação '+m.id+'.');
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(m.effectiveDate||'')))throw new Error('Data efetiva inválida na movimentação '+m.id+'.');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(m.effectiveDate||'')))throw new Error('Data efetiva inválida na movimentação '+m.id+'.');
     if(!String(m.responsible||'').trim())throw new Error('Responsável ausente na movimentação '+m.id+'.');
     if(String(m.notes||'').length>500)throw new Error('Observação muito longa na movimentação '+m.id+'.');
   });
