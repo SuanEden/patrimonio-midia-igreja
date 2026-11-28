@@ -416,8 +416,25 @@
     link.href=url;link.download="relatorio-patrimonio-midia-"+new Date().toISOString().slice(0,10)+".csv";link.click();URL.revokeObjectURL(url);
     showToast("Relatório CSV exportado para abrir no Excel.");
   }
-  function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
-  function closeModal(id) { $(id).classList.add("hidden"); document.body.style.overflow = ""; }
+  function mountInlinePanels() {
+    const inventory=$("view-inventory"),purchases=$("view-purchases"),overview=$("view-overview");
+    const assetAnchor=inventory.querySelector(".toolbar");
+    const purchaseAnchor=purchases.querySelector(".toolbar");
+    const historyAnchor=overview.querySelector(".section-title");
+    if(assetAnchor){inventory.insertBefore($("assetModal"),assetAnchor);inventory.insertBefore($("assetCardModal"),assetAnchor);}
+    if(purchaseAnchor)purchases.insertBefore($("purchaseModal"),purchaseAnchor);
+    if(historyAnchor)overview.insertBefore($("historyModal"),historyAnchor);
+  }
+  mountInlinePanels();
+  function openModal(id) {
+    document.querySelectorAll(".modal-backdrop").forEach(panel=>{if(panel.id!==id)panel.classList.add("hidden");});
+    const panel=$(id);
+    panel.classList.remove("hidden");
+    panel.scrollIntoView({behavior:"smooth",block:"start"});
+    const focusable=panel.querySelector("input:not([type=hidden]),select,textarea,button");
+    if(focusable)focusable.focus({preventScroll:true});
+  }
+  function closeModal(id) { $(id).classList.add("hidden"); }
   function editAsset(id) {
     const a = state.assets.find(x => x.id === id);
     if (!a) return;
