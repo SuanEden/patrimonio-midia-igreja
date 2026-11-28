@@ -334,3 +334,29 @@ html[data-theme="dark"] .mobile-card-toggle small { color:#b1bdcc!important; }
 html[data-theme="dark"] .modal { background:#192433!important; color:#e5ebf2!important; }
 html[data-theme="dark"] .modal-actions { background:#192433!important; border-color:#344256!important; }
 html[data-theme="dark"] .main-footer { border-color:#2b3747!important; }
+
+
+/* Correção: campos de nome e observação não podem ocupar a mesma linha
+   dentro da célula da tabela; isso fazia a observação invadir a categoria. */
+#view-inventory td:nth-child(2),
+#view-purchases td:nth-child(2) {
+  min-width: 230px;
+  white-space: normal;
+}
+#view-inventory .name-field,
+#view-inventory .note-field,
+#view-purchases .name-field,
+#view-purchases .note-field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#view-inventory .name-field,
+#view-purchases .name-field { margin-bottom: 5px; }
+#view-inventory .note-field,
+#view-purchases .note-field {
+  font-size: 10px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
