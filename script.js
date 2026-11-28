@@ -2,7 +2,7 @@
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
-  const APP_VERSION = "1.1.0";
+  const APP_VERSION = "1.1.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -138,10 +138,20 @@
     select.value = categories.includes(current) ? current : "";
   }
   function setView(name) {
-    document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
-    document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === name));
     const labels = {overview:"Visão geral",inventory:"Inventário",purchases:"Plano de compras"};
-    $("breadcrumbCurrent").textContent = labels[name] || labels.overview;
+    if (!Object.prototype.hasOwnProperty.call(labels, name)) return;
+    document.querySelectorAll(".view").forEach(view => {
+      const active = view.id === "view-" + name;
+      view.classList.toggle("active", active);
+      view.setAttribute("aria-hidden", String(!active));
+    });
+    document.querySelectorAll("[data-view]").forEach(button => {
+      const active = button.dataset.view === name;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    $("breadcrumbCurrent").textContent = labels[name];
     $("sidebar").classList.remove("open");
     window.scrollTo({top:0,behavior:"smooth"});
     if (document.body.classList.contains("presentation-mode")) exitPresentation();
@@ -245,21 +255,34 @@
   function applyTheme(theme) {
     const dark = theme === "dark";
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", dark ? "#101722" : "#004561");
     const button = $("themeToggle");
     if (button) {
       button.innerHTML = dark ? "☀ <span>Tema claro</span>" : "◐ <span>Tema escuro</span>";
       button.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
+      button.setAttribute("aria-pressed", String(dark));
       button.title = dark ? "Tema claro" : "Tema escuro";
     }
   }
-  applyTheme(localStorage.getItem(THEME_KEY) || "light");
+  let savedTheme = "light";
+  try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; }
+  catch (error) { console.warn("Não foi possível recuperar a preferência de tema.", error); }
+  applyTheme(savedTheme);
   $("themeToggle").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    localStorage.setItem(THEME_KEY, next);
     applyTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); }
+    catch (error) { console.warn("Não foi possível salvar a preferência de tema.", error); }
   });
   $("appVersion").textContent = "VERSÃO " + APP_VERSION;
-  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-view]");
+    if (!button) return;
+    event.preventDefault();
+    setView(button.dataset.view);
+  });
   document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
   $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
   $("mobileMenu").addEventListener("click",() => $("sidebar").classList.toggle("open"));
