@@ -2,7 +2,7 @@
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
-  const APP_VERSION = "1.2.1";
+  const APP_VERSION = "1.2.2";
   const API_URL = "https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -370,8 +370,12 @@
   }
 
   $("shareButton").addEventListener("click", openShareModal);
-  $("copyAllListsButton").addEventListener("click", () =>
-    copyShareText(formatAllListsForWhatsApp(), "Todas as listas foram copiadas para o WhatsApp.")
+
+  $("copyInventoryPageButton").addEventListener("click", () =>
+    copyShareText(formatInventoryForWhatsApp(), "Inventário copiado e pronto para colar no WhatsApp.")
+  );
+  $("copyPurchasesPageButton").addEventListener("click", () =>
+    copyShareText(formatPurchasesForWhatsApp(), "Plano de compras copiado e pronto para colar no WhatsApp.")
   );
   $("copyShareLinkButton").addEventListener("click", () =>
     copyShareText($("shareLinkInput").value, "Link do sistema copiado.")
