@@ -1,6 +1,8 @@
 (() => {
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
+  const THEME_KEY = "midia-patrimonio-theme";
+  const APP_VERSION = "1.1.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -240,6 +242,23 @@
   function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; }
   function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; }
 
+  function applyTheme(theme) {
+    const dark = theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const button = $("themeToggle");
+    if (button) {
+      button.innerHTML = dark ? "☀ <span>Tema claro</span>" : "◐ <span>Tema escuro</span>";
+      button.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
+      button.title = dark ? "Tema claro" : "Tema escuro";
+    }
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || "light");
+  $("themeToggle").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+  });
+  $("appVersion").textContent = "VERSÃO " + APP_VERSION;
   document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click",() => setView(b.dataset.view)));
   document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
   $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
@@ -395,7 +414,7 @@
   ["purchaseSearch","priorityFilter","purchaseStatusFilter"].forEach(id => $(id).addEventListener(id === "purchaseSearch" ? "input" : "change",renderPurchases));
 
   $("backupButton").addEventListener("click",() => {
-    const blob = new Blob([JSON.stringify({app:"Patrimônio da Mídia",version:1,exportedAt:new Date().toISOString(),...state},null,2)],{type:"application/json"});
+    const blob = new Blob([JSON.stringify({app:"Patrimônio da Mídia",version:APP_VERSION,exportedAt:new Date().toISOString(),...state},null,2)],{type:"application/json"});
     const url = URL.createObjectURL(blob); const link = document.createElement("a");
     link.href = url; link.download = "backup-patrimonio-midia-" + new Date().toISOString().slice(0,10) + ".json"; link.click(); URL.revokeObjectURL(url);
     showToast("Backup exportado.");
