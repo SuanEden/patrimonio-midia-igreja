@@ -121,3 +121,19 @@ test("backend mantém aba separada para unidades e controle na ficha de patrimô
   assert.ok(backend.includes("Unidades patrimoniais")); assert.ok(backend.includes("SHEETS.units")); assert.ok(backend.includes("trackingMode"));
   assert.ok(client.includes("assetTrackingMode")); assert.ok(client.includes("unitEditorList")); assert.ok(client.includes("serialNumber"));
 });
+
+test("rejeita número patrimonial duplicado entre unidades individuais",()=>{
+  const data=validState(); data.assets[0].trackingMode="individual"; data.assets[0].quantity=2;
+  data.assets[0].units=[{id:"unit-1",patrimony:"PAT-001"},{id:"unit-2",patrimony:"pat-001"}];
+  assert.throws(()=>context.validateState_(data),/Número patrimonial duplicado entre unidades/);
+});
+test("ficha e QR Code podem identificar uma unidade específica",()=>{
+  assert.ok(client.includes("assetShareUrl(id,unitId)"));
+  assert.ok(client.includes("data-copy-unit-link"));
+  assert.ok(client.includes("unit-qr"));
+  assert.ok(client.includes("unit=([^&]+)"));
+});
+test("alterações que removem fichas individuais pedem confirmação",()=>{
+  assert.ok(client.includes("continuar?"));
+  assert.ok(client.includes("fichas excedentes sairão do inventário ativo"));
+});
