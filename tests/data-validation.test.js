@@ -98,3 +98,26 @@ test("cadastros, histórico e fichas funcionam como painéis integrados, sem pop
   assert.ok(client.includes('purchases.insertBefore($("purchaseModal")'));
   assert.ok(client.includes('overview.insertBefore($("historyModal")'));
 });
+
+test("preserva o modelo legado como agrupado e permite cadastro híbrido",()=>{
+  const data=validState(); data.assets[0].trackingMode="grouped"; data.assets[0].units=[];
+  assert.doesNotThrow(()=>context.validateState_(data));
+  data.assets[0].trackingMode="individual"; data.assets[0].units=[{id:"unit-1",label:"01",condition:"Bom",purchaseValue:500}];
+  assert.doesNotThrow(()=>context.validateState_(data));
+});
+test("exige uma ficha por unidade no controle individual",()=>{
+  const data=validState(); data.assets[0].trackingMode="individual"; data.assets[0].units=[];
+  assert.throws(()=>context.validateState_(data),/quantidade de unidades individuais/);
+});
+test("rejeita unidades individuais com ID duplicado",()=>{
+  const data=validState(); data.assets[0].trackingMode="individual"; data.assets[0].units=[{id:"unit-1"},{id:"unit-1"}]; data.assets[0].quantity=2;
+  assert.throws(()=>context.validateState_(data),/Identificador de unidade duplicado/);
+});
+test("valida conservação e valor por unidade individual",()=>{
+  const data=validState(); data.assets[0].trackingMode="individual"; data.assets[0].units=[{id:"unit-1",condition:"Destruído",purchaseValue:100}];
+  assert.throws(()=>context.validateState_(data),/Conservação inválida na unidade/);
+});
+test("backend mantém aba separada para unidades e controle na ficha de patrimônio",()=>{
+  assert.ok(backend.includes("Unidades patrimoniais")); assert.ok(backend.includes("SHEETS.units")); assert.ok(backend.includes("trackingMode"));
+  assert.ok(client.includes("assetTrackingMode")); assert.ok(client.includes("unitEditorList")); assert.ok(client.includes("serialNumber"));
+});
