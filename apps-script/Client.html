@@ -236,7 +236,7 @@
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
-        <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code">▦</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
+        <td><div class="row-actions"><button class="icon-button" data-asset-card="${escapeHTML(a.id)}" title="Ficha e QR Code" aria-label="Ficha e QR Code"><i data-lucide="qr-code"></i></button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
   }
@@ -382,6 +382,7 @@
       button.innerHTML = dark ? '<i data-lucide="sun"></i> <span>Tema claro</span>' : '<i data-lucide="moon"></i> <span>Tema escuro</span>';
       button.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
       button.title = dark ? "Tema claro" : "Tema escuro";
+      renderIcons();
     }
   }
   applyTheme(localStorage.getItem(THEME_KEY) || "light");
