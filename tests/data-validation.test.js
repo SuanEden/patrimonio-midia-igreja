@@ -164,3 +164,52 @@ test("restauração de snapshot preserva movimentações e reaplica a última lo
   assert.ok(backend.includes("applyMovementLocations_"));
   assert.ok(backend.includes("target.movements = Array.isArray(previous.movements)"));
 });
+
+test("registra movimentação individual e gera autoria e timestamp no servidor",()=>{
+  const previous=validState(); previous.movements=[];
+  previous.assets[0].trackingMode="individual"; previous.assets[0].quantity=1;
+  previous.assets[0].units=[{id:"unit-1",label:"01",location:"Cabine"}];
+  const next=JSON.parse(JSON.stringify(previous)); next.assets[0].units[0].location="Sala de oração";
+  next.movements=[{id:"move-1",targetType:"unit",assetId:"asset-1",unitId:"unit-1",equipmentName:"Câmera PTZ",quantity:1,fromLocation:"Cabine",toLocation:"Sala de oração",effectiveDate:"2026-11-28",responsible:"Suan",notes:"Transferência"}];
+  context.Session={getActiveUser:()=>({getEmail:()=>"suan@example.com"})};
+  context.prepareMovements_(next,previous);
+  assert.equal(next.movements[0].loggedBy,"suan@example.com");
+  assert.ok(next.movements[0].createdAt);
+  assert.equal(next.movements[0].quantity,1);
+  assert.doesNotThrow(()=>context.validateState_(next));
+});
+test("rejeita alteração ou remoção de movimentações antigas",()=>{
+  const previous=validState();previous.movements=[{id:"move-1",targetType:"asset",assetId:"asset-1",equipmentName:"Câmera PTZ",quantity:1,fromLocation:"A",toLocation:"B",effectiveDate:"2026-11-28",responsible:"Suan",createdAt:"2026-11-28T10:00:00.000Z",loggedBy:"suan@example.com"}];
+  const next=JSON.parse(JSON.stringify(previous));next.movements[0].notes="Registro adulterado";
+  assert.throws(()=>context.prepareMovements_(next,previous),/não podem ser alteradas ou removidas/);
+  next.movements=[];
+  assert.throws(()=>context.prepareMovements_(next,previous),/não pode ser reduzido/);
+});
+test("rejeita origem divergente da localização anterior",()=>{
+  const previous=validState();previous.movements=[];previous.assets[0].location="Cabine";
+  const next=JSON.parse(JSON.stringify(previous));next.assets[0].location="Sala";
+  next.movements=[{id:"move-1",targetType:"asset",assetId:"asset-1",equipmentName:"Câmera PTZ",quantity:1,fromLocation:"Depósito",toLocation:"Sala",effectiveDate:"2026-11-28",responsible:"Suan"}];
+  assert.throws(()=>context.prepareMovements_(next,previous),/origem informada não corresponde/);
+});
+test("bloqueia transferência parcial de item agrupado",()=>{
+  const previous=validState();previous.movements=[];previous.assets[0].quantity=4;previous.assets[0].location="Depósito";
+  const next=JSON.parse(JSON.stringify(previous));next.assets[0].location="Sala";
+  next.movements=[{id:"move-1",targetType:"asset",assetId:"asset-1",equipmentName:"Câmera PTZ",quantity:2,fromLocation:"Depósito",toLocation:"Sala",effectiveDate:"2026-11-28",responsible:"Suan"}];
+  assert.throws(()=>context.prepareMovements_(next,previous),/movimentação deve abranger todo o lote/);
+});
+test("aceita transferência integral de item agrupado",()=>{
+  const previous=validState();previous.movements=[];previous.assets[0].quantity=4;previous.assets[0].location="Depósito";
+  const next=JSON.parse(JSON.stringify(previous));next.assets[0].location="Sala";
+  next.movements=[{id:"move-1",targetType:"asset",assetId:"asset-1",equipmentName:"Câmera PTZ",quantity:4,fromLocation:"Depósito",toLocation:"Sala",effectiveDate:"2026-11-28",responsible:"Suan"}];
+  context.prepareMovements_(next,previous);
+  assert.equal(next.movements[0].fromLocation,"Depósito");
+  assert.equal(next.movements[0].toLocation,"Sala");
+  assert.doesNotThrow(()=>context.validateState_(next));
+});
+test("validação rejeita movimento sem data, origem, destino ou responsável",()=>{
+  const data=validState();data.movements=[{id:"move-1",targetType:"asset",assetId:"asset-1",equipmentName:"Câmera PTZ",quantity:1,fromLocation:"",toLocation:"Sala",effectiveDate:"28/11/2026",responsible:""}];
+  assert.throws(()=>context.validateState_(data),/Origem e destino inválidos/);
+});
+test("a aba de movimentações é gravada uma única vez por snapshot",()=>{
+  assert.equal((backend.match(/writeSheet_\(ss, SHEETS\.movements/g)||[]).length,1);
+});
