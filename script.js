@@ -252,40 +252,7 @@
   function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; }
   function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; }
 
-  function applyTheme(theme) {
-    const dark = theme === "dark";
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute("content", dark ? "#101722" : "#004561");
-    const button = $("themeToggle");
-    if (button) {
-      button.innerHTML = dark ? "☀ <span>Tema claro</span>" : "◐ <span>Tema escuro</span>";
-      button.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
-      button.setAttribute("aria-pressed", String(dark));
-      button.title = dark ? "Tema claro" : "Tema escuro";
-    }
-  }
-  let savedTheme = "light";
-  try { savedTheme = localStorage.getItem(THEME_KEY) || "light"; }
-  catch (error) { console.warn("Não foi possível recuperar a preferência de tema.", error); }
-  applyTheme(savedTheme);
-  $("themeToggle").addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(next);
-    try { localStorage.setItem(THEME_KEY, next); }
-    catch (error) { console.warn("Não foi possível salvar a preferência de tema.", error); }
-  });
   $("appVersion").textContent = "VERSÃO " + APP_VERSION;
-  document.addEventListener("click", event => {
-    const button = event.target.closest("[data-view]");
-    if (!button) return;
-    event.preventDefault();
-    setView(button.dataset.view);
-  });
-  document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click",() => setView(b.dataset.go)));
-  $("mobileSettings").addEventListener("click",()=> $("sidebar").classList.toggle("open"));
-  $("mobileMenu").addEventListener("click",() => $("sidebar").classList.toggle("open"));
   $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
   $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); openModal("purchaseModal"); });
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
