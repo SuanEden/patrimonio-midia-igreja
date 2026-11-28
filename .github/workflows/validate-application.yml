@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'script.js'
+      - 'ui-controls.js'
+      - 'index.html'
+      - 'style.css'
       - 'apps-script/**'
       - '.github/workflows/validate-application.yml'
   pull_request:
@@ -27,6 +30,8 @@ jobs:
         with:
           node-version: '22'
       - name: Validate frontend JavaScript
-        run: node --check script.js
+        run: |
+          node --check script.js
+          node --check ui-controls.js
       - name: Validate Apps Script JavaScript
         run: node --check apps-script/Code.js
