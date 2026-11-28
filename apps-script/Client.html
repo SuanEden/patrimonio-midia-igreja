@@ -137,6 +137,7 @@
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           localStorage.setItem(SYNC_REVISION_KEY, String(syncRevision));
           render();
+          openHashAsset();
           if (!remote.assets.length && !remote.purchases.length) syncToCloud();
           else document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado · revisão " + syncRevision;
           return;
@@ -171,6 +172,7 @@
           showToast("A nuvem possui uma revisão diferente da última sincronizada neste dispositivo. Nenhuma versão foi sobrescrita.");
         }
         render();
+        openHashAsset();
       })
       .withFailureHandler(() => {
         document.querySelector(".save-state").innerHTML = "<i></i> Nuvem indisponível · dados locais";
@@ -291,7 +293,8 @@
     }));
     renderBarChart("priorityChart",priorities,value=>money(value));
   }
-  function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
+  function renderIcons() { if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons(); }
+  function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); renderIcons(); }
   let lastAssetLink = "";
   function assetShareUrl(id) {
     const url = new URL(window.location.href);
@@ -363,12 +366,13 @@
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     const button = $("themeToggle");
     if (button) {
-      button.innerHTML = dark ? "☀ <span>Tema claro</span>" : "◐ <span>Tema escuro</span>";
+      button.innerHTML = dark ? '<i data-lucide="sun"></i> <span>Tema claro</span>' : '<i data-lucide="moon"></i> <span>Tema escuro</span>';
       button.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
       button.title = dark ? "Tema claro" : "Tema escuro";
     }
   }
   applyTheme(localStorage.getItem(THEME_KEY) || "light");
+  renderIcons();
   $("themeToggle").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     localStorage.setItem(THEME_KEY, next);
@@ -584,6 +588,7 @@
         if (kind === "equipamentos") {
           if (!String(item.category || "").trim()) throw new Error("Categoria ausente em " + item.name + ".");
           if (item.purchaseValue !== undefined && (!Number.isFinite(Number(item.purchaseValue)) || Number(item.purchaseValue) < 0)) throw new Error("Valor de aquisição inválido em " + item.name + ".");
+          if (item.acquiredAt && !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.acquiredAt))) throw new Error("Data de aquisição inválida em " + item.name + ".");
         } else if (!Number.isFinite(Number(item.value)) || Number(item.value) < 0) throw new Error("Valor inválido em " + item.name + ".");
         if (item.url && !safeUrl(item.url)) throw new Error("Link inválido em " + item.name + ".");
       });
