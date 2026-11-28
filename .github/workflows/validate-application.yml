@@ -1,0 +1,32 @@
+name: Validate application
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'script.js'
+      - 'apps-script/**'
+      - '.github/workflows/validate-application.yml'
+  pull_request:
+    paths:
+      - 'script.js'
+      - 'apps-script/**'
+      - '.github/workflows/validate-application.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate frontend JavaScript
+        run: node --check script.js
+      - name: Validate Apps Script JavaScript
+        run: node --check apps-script/Code.js
