@@ -2,7 +2,8 @@ const SPREADSHEET_NAME = 'Patrimônio da Mídia';
 const PROP_KEY = 'PATRIMONIO_SPREADSHEET_ID';
 const REVISION_KEY = 'PATRIMONIO_DATA_REVISION';
 const SHEETS = {
-  assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','Localização','Data de aquisição','Fornecedor','Valor de aquisição']},
+  assets: {name:'Patrimônios', headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','Localização','Data de aquisição','Fornecedor','Valor de aquisição','Controle']},
+  units: {name:'Unidades patrimoniais', headers:['ID da unidade','ID do tipo','Identificação','Número patrimonial','Número de série','Conservação','Localização','Data de aquisição','Fornecedor','Valor de aquisição','Observações']},
   purchases: {name:'Compras', headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']},
   history: {name:'Histórico', headers:['Revisão','Data/hora','Snapshot JSON','Usuário']}
 };
@@ -86,8 +87,10 @@ function saveStateUnlocked_(data) {
   writeSheet_(ss, SHEETS.assets, data.assets.map(a => [
     a.id || '', a.name || '', a.category || '', Number(a.quantity) || 1,
     a.patrimony || '', a.condition || 'Não informado', a.url || '', a.notes || '',
-    a.location || '', a.acquiredAt || '', a.supplier || '', Number(a.purchaseValue) || 0
+    a.location || '', a.acquiredAt || '', a.supplier || '', Number(a.purchaseValue) || 0,
+    a.trackingMode || 'grouped'
   ]));
+  writeSheet_(ss, SHEETS.units, data.assets.flatMap(a => (a.trackingMode === 'individual' ? (a.units || []) : []).map(u => [u.id || '',a.id || '',u.label || '',u.patrimony || '',u.serialNumber || '',u.condition || 'Não informado',u.location || '',u.acquiredAt || '',u.supplier || '',Number(u.purchaseValue) || 0,u.notes || ''])));
   writeSheet_(ss, SHEETS.purchases, data.purchases.map(p => [
     p.id || '', p.name || '', p.priority || 'Média', Number(p.quantity) || 1,
     Number(p.value) || 0, p.status || 'Pendente', p.url || '', p.notes || ''
@@ -109,6 +112,19 @@ function validateState_(data) {
     if (a.condition && !['Bom','Regular','Danificado','Em manutenção','Não informado'].includes(a.condition)) throw new Error('Conservação inválida em ' + a.name + '.');
     if (!Number.isInteger(Number(a.quantity)) || Number(a.quantity) < 1) throw new Error('Quantidade inválida em ' + a.name + '.');
     if (a.purchaseValue !== undefined && (!Number.isFinite(Number(a.purchaseValue)) || Number(a.purchaseValue) < 0)) throw new Error('Valor de aquisição inválido em ' + a.name + '.');
+    if (!['grouped','individual'].includes(a.trackingMode || 'grouped')) throw new Error('Tipo de controle inválido em ' + a.name + '.');
+    if (a.trackingMode === 'individual') {
+      if (!Array.isArray(a.units) || a.units.length !== Number(a.quantity)) throw new Error('A quantidade de unidades individuais deve corresponder à quantidade informada em ' + a.name + '.');
+      const unitIds=new Set();
+      a.units.forEach((u,j)=>{
+        if(!u || typeof u!=='object' || !String(u.id||'').trim())throw new Error('Unidade sem identificador em '+a.name+', posição '+(j+1)+'.');
+        if(unitIds.has(String(u.id)))throw new Error('Identificador de unidade duplicado em '+a.name+'.');
+        unitIds.add(String(u.id));
+        if(u.condition && !['Bom','Regular','Danificado','Em manutenção','Não informado'].includes(u.condition))throw new Error('Conservação inválida na unidade '+(u.label||j+1)+' de '+a.name+'.');
+        if(u.purchaseValue!==undefined&&(!Number.isFinite(Number(u.purchaseValue))||Number(u.purchaseValue)<0))throw new Error('Valor de aquisição inválido na unidade '+(u.label||j+1)+'.');
+        if(u.acquiredAt&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(u.acquiredAt)))throw new Error('Data de aquisição inválida na unidade '+(u.label||j+1)+'.');
+      });
+    } else if (Array.isArray(a.units) && a.units.length) throw new Error('Itens agrupados não podem conter unidades individuais em ' + a.name + '.');
     if (a.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(a.acquiredAt))) throw new Error('Data de aquisição inválida em ' + a.name + '.');
   });
   data.purchases.forEach((p, i) => {
@@ -132,7 +148,8 @@ function readState_() {
       id:String(r[0]), name:String(r[1]), category:String(r[2]), quantity:Number(r[3]) || 1,
       patrimony:String(r[4] || ''), condition:String(r[5] || 'Não informado'),
       url:String(r[6] || ''), notes:String(r[7] || ''), location:String(r[8] || ''),
-      acquiredAt:String(r[9] || ''), supplier:String(r[10] || ''), purchaseValue:Number(r[11]) || 0
+      acquiredAt:String(r[9] || ''), supplier:String(r[10] || ''), purchaseValue:Number(r[11]) || 0,
+      trackingMode:String(r[12] || 'grouped'),units:[]
     })),
     purchases: readSheet_(ss, SHEETS.purchases).map(r => ({
       id:String(r[0]), name:String(r[1]), priority:String(r[2] || 'Média'),
@@ -140,6 +157,14 @@ function readState_() {
       url:String(r[6] || ''), notes:String(r[7] || '')
     }))
   };
+  const unitsByAsset = new Map();
+  readSheet_(ss, SHEETS.units).forEach(r => {
+    const assetId=String(r[1] || '');
+    if(!unitsByAsset.has(assetId))unitsByAsset.set(assetId,[]);
+    unitsByAsset.get(assetId).push({id:String(r[0]),label:String(r[2]||''),patrimony:String(r[3]||''),serialNumber:String(r[4]||''),condition:String(r[5]||'Não informado'),location:String(r[6]||''),acquiredAt:String(r[7]||''),supplier:String(r[8]||''),purchaseValue:Number(r[9])||0,notes:String(r[10]||'')});
+  });
+  result.assets.forEach(a=>{a.units=unitsByAsset.get(a.id)||[];});
+  return result;
 }
 
 function getSpreadsheet_() {
