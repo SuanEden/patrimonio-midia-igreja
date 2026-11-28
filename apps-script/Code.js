@@ -105,6 +105,8 @@ function validateState_(data) {
     }
     if (ids.has('a:' + a.id)) throw new Error('ID de equipamento duplicado: ' + a.id);
     ids.add('a:' + a.id);
+    if (!String(a.category || '').trim()) throw new Error('Categoria ausente em ' + a.name + '.');
+    if (a.condition && !['Bom','Regular','Danificado','Em manutenção','Não informado'].includes(a.condition)) throw new Error('Conservação inválida em ' + a.name + '.');
     if (!Number.isInteger(Number(a.quantity)) || Number(a.quantity) < 1) throw new Error('Quantidade inválida em ' + a.name + '.');
     if (a.purchaseValue !== undefined && (!Number.isFinite(Number(a.purchaseValue)) || Number(a.purchaseValue) < 0)) throw new Error('Valor de aquisição inválido em ' + a.name + '.');
     if (a.acquiredAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(a.acquiredAt))) throw new Error('Data de aquisição inválida em ' + a.name + '.');
@@ -115,6 +117,8 @@ function validateState_(data) {
     }
     if (ids.has('p:' + p.id)) throw new Error('ID de compra duplicado: ' + p.id);
     ids.add('p:' + p.id);
+    if (!['Alta','Média','Baixa'].includes(p.priority)) throw new Error('Prioridade inválida em ' + p.name + '.');
+    if (!['Pendente','Comprado'].includes(p.status)) throw new Error('Situação inválida em ' + p.name + '.');
     if (!Number.isInteger(Number(p.quantity)) || Number(p.quantity) < 1 || !Number.isFinite(Number(p.value)) || Number(p.value) < 0) {
       throw new Error('Quantidade ou valor inválido em ' + p.name + '.');
     }
@@ -241,14 +245,19 @@ function restoreHistoryForApp(targetRevision, baseRevision) {
     validateState_(target);
     const previous = readState_();
     appendSnapshot_(currentRevision, JSON.stringify(previous));
-    try { saveStateUnlocked_(target); }
-    catch (writeError) {
-      try { saveStateUnlocked_(previous); }
-      catch (rollbackError) { throw new Error('Restauração falhou e rollback também falhou. Snapshot atual preservado. ' + String(rollbackError.message || rollbackError)); }
+    const nextRevision = currentRevision + 1;
+    try {
+      saveStateUnlocked_(target);
+      PropertiesService.getScriptProperties().setProperty(REVISION_KEY,String(nextRevision));
+    } catch (writeError) {
+      try {
+        saveStateUnlocked_(previous);
+        PropertiesService.getScriptProperties().setProperty(REVISION_KEY,String(currentRevision));
+      } catch (rollbackError) {
+        throw new Error('Restauração falhou e rollback também falhou. Snapshot atual preservado. ' + String(rollbackError.message || rollbackError));
+      }
       throw new Error('Restauração cancelada; os dados atuais foram recuperados. ' + String(writeError.message || writeError));
     }
-    const nextRevision = currentRevision + 1;
-    PropertiesService.getScriptProperties().setProperty(REVISION_KEY,String(nextRevision));
     return {ok:true,revision:nextRevision};
   } catch (err) { return {ok:false,error:String(err.message || err)}; }
   finally { lock.releaseLock(); }
