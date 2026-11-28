@@ -10,13 +10,7 @@ const SHEETS = {
 function doGet(e) {
   const p = e && e.parameter || {};
   if (p.action === 'save') {
-    try {
-      const data = JSON.parse(decodeURIComponent(p.data || ''));
-      saveState_(data);
-      return output_( {ok:true, savedAt:new Date().toISOString()} , p.callback);
-    } catch (err) {
-      return output_({ok:false,error:String(err.message || err)}, p.callback);
-    }
+    return output_({ok:false,error:'Este endpoint legado não aceita mais gravações sem controle de revisão. Abra a aplicação hospedada no Google Apps Script.'}, p.callback);
   }
   // Compatibilidade com o frontend legado: chamadas JSONP continuam recebendo dados.
   if (p.callback) {
@@ -134,7 +128,9 @@ function getSpreadsheet_() {
   const props = PropertiesService.getScriptProperties();
   let id = props.getProperty(PROP_KEY), ss = null;
   if (id) { try { ss = SpreadsheetApp.openById(id); } catch (err) { ss = null; } }
-  if (!ss) { ss = SpreadsheetApp.create(SPREADSHEET_NAME); props.setProperty(PROP_KEY, ss.getId()); }
+  if (!ss) {
+    throw new Error('Planilha vinculada não encontrada. Configure a propriedade de script ' + PROP_KEY + ' com o ID da planilha existente; nenhuma planilha nova será criada automaticamente.');
+  }
   Object.keys(SHEETS).forEach(key => {
     const spec = SHEETS[key];
     let sh = ss.getSheetByName(spec.name);
