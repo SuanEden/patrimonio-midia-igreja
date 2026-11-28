@@ -46,6 +46,19 @@
         </div>
       </header>
 
+      <section class="sync-conflict-banner" id="syncConflictBanner" hidden aria-live="polite" aria-labelledby="syncConflictTitle">
+        <div class="sync-conflict-copy">
+          <span class="sync-conflict-icon"><i data-lucide="alert-triangle"></i></span>
+          <div><strong id="syncConflictTitle">Sincronização em conflito</strong><p id="syncConflictMessage">Há versões diferentes entre este dispositivo e a nuvem. Nenhuma delas foi descartada.</p></div>
+        </div>
+        <div class="sync-conflict-actions">
+          <button class="secondary-button" type="button" id="downloadLocalConflict"><i data-lucide="download"></i> Backup deste dispositivo</button>
+          <button class="secondary-button" type="button" id="downloadRemoteConflict"><i data-lucide="cloud-download"></i> Backup da nuvem</button>
+          <button class="secondary-button" type="button" id="useRemoteConflict">Usar versão da nuvem</button>
+          <button class="primary-button" type="button" id="keepLocalConflict">Manter e enviar versão local</button>
+        </div>
+      </section>
+
       <section class="view active" id="view-overview">
         <div class="page-heading">
           <div><div class="eyebrow">CONTROLE PATRIMONIAL</div><h1>Visão geral</h1><p>A estrutura atual dos equipamentos e as necessidades de investimento da mídia.</p></div>
@@ -63,6 +76,10 @@
           <article class="stat-card"><div class="stat-top"><span>SEM PATRIMÔNIO</span><span class="stat-icon">◇</span></div><strong id="statPending">0</strong><small>Tipos ainda sem identificação</small></article>
           <article class="stat-card"><div class="stat-top"><span>ITENS DANIFICADOS</span><span class="stat-icon warning-icon">!</span></div><strong id="statDamaged">0</strong><small>Precisam de avaliação</small></article>
         </div>
+        <section class="panel attention-panel" aria-labelledby="attentionTitle">
+          <div class="panel-heading"><div><span class="eyebrow">ACOMPANHAMENTO</span><h3 id="attentionTitle">Equipamentos que exigem atenção</h3></div><span class="attention-count" id="attentionCount">0 tipos</span></div>
+          <div id="attentionList" class="attention-list" aria-live="polite"><p class="empty-hint">Carregando situação do inventário…</p></div>
+        </section>
         <div class="section-title"><div><h2>Indicadores gerenciais</h2><p>Distribuição calculada a partir dos registros atuais.</p></div><div class="report-actions"><button class="secondary-button" id="exportCsvButton" type="button">Exportar Excel (CSV)</button><button class="secondary-button" id="printReportButton" type="button">Relatório PDF</button></div></div>
         <div class="charts-grid">
           <article class="panel chart-panel"><div class="panel-heading"><div><span class="eyebrow">INVENTÁRIO</span><h3>Equipamentos por categoria</h3></div></div><div id="categoryChart" class="bar-chart" aria-live="polite"></div></article>
