@@ -76,3 +76,18 @@ test("rejeita situação de compra desconhecida",()=>{
   const data=validState(); data.purchases[0].status="Em aberto";
   assert.throws(()=>context.validateState_(data),/Situação inválida/);
 });
+
+const client = fs.readFileSync("apps-script/Client.html","utf8");
+const html = fs.readFileSync("apps-script/index.html","utf8");
+
+test("conflitos de sincronização preservam as duas versões e exigem escolha explícita",()=>{
+  for (const token of ["setSyncConflict","downloadStateBackup","resolveSyncConflict","keepLocalConflict","useRemoteConflict"]) assert.ok(client.includes(token),token);
+  for (const token of ["syncConflictBanner","downloadLocalConflict","downloadRemoteConflict"]) assert.ok(html.includes(token),token);
+  assert.ok(client.includes("pendingConflict"));
+  assert.ok(client.includes("Conflito pendente"));
+});
+
+test("dashboard apresenta equipamentos danificados e em manutenção",()=>{
+  for (const token of ["attentionCount","attentionList","Danificado","Em manutenção"]) assert.ok(client.includes(token),token);
+  assert.ok(html.includes("attentionPanel") || html.includes('id="attentionList"'));
+});
