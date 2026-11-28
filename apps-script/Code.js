@@ -158,8 +158,6 @@ function getSpreadsheet_() {
       sh.getRange(1,1,1,spec.headers.length).setValues([merged]);
     }
   });
-  const first = ss.getSheets()[0];
-  if (['Página1','Sheet1'].includes(first.getName()) && ss.getSheets().length > 1) ss.deleteSheet(first);
   return ss;
 }
 
