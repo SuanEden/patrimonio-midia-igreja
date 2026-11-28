@@ -1,0 +1,63 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const backend = fs.readFileSync("apps-script/Code.js", "utf8");
+const context = {};
+vm.runInNewContext(backend, context, {filename:"Code.js"});
+
+const validState = () => ({
+  assets:[{
+    id:"asset-1",name:"Câmera PTZ",category:"Vídeo e câmeras",quantity:1,
+    patrimony:"",condition:"Bom",url:"",notes:"",location:"Sala de mídia",
+    acquiredAt:"2026-01-15",supplier:"Fornecedor",purchaseValue:1200
+  }],
+  purchases:[{
+    id:"purchase-1",name:"Cabo HDMI",priority:"Média",quantity:2,value:30,
+    status:"Pendente",url:"",notes:""
+  }]
+});
+
+test("aceita um estado válido com os novos campos patrimoniais",()=>{
+  assert.doesNotThrow(()=>context.validateState_(validState()));
+});
+
+test("rejeita estrutura sem listas",()=>{
+  assert.throws(()=>context.validateState_({assets:[]}),/Estrutura de dados inválida/);
+});
+
+test("rejeita equipamento sem identificador",()=>{
+  const data=validState(); data.assets[0].id="";
+  assert.throws(()=>context.validateState_(data),/Equipamento inválido/);
+});
+
+test("rejeita IDs duplicados de equipamentos",()=>{
+  const data=validState(); data.assets.push({...data.assets[0]});
+  assert.throws(()=>context.validateState_(data),/ID de equipamento duplicado/);
+});
+
+test("rejeita quantidade zero ou fracionária",()=>{
+  const data=validState(); data.assets[0].quantity=0;
+  assert.throws(()=>context.validateState_(data),/Quantidade inválida/);
+});
+
+test("rejeita data de aquisição fora do formato ISO",()=>{
+  const data=validState(); data.assets[0].acquiredAt="15/01/2026";
+  assert.throws(()=>context.validateState_(data),/Data de aquisição inválida/);
+});
+
+test("rejeita valor de aquisição negativo",()=>{
+  const data=validState(); data.assets[0].purchaseValue=-1;
+  assert.throws(()=>context.validateState_(data),/Valor de aquisição inválido/);
+});
+
+test("rejeita compra sem nome",()=>{
+  const data=validState(); data.purchases[0].name=" ";
+  assert.throws(()=>context.validateState_(data),/Compra inválida/);
+});
+
+test("rejeita valor unitário de compra negativo",()=>{
+  const data=validState(); data.purchases[0].value=-0.01;
+  assert.throws(()=>context.validateState_(data),/Quantidade ou valor inválido/);
+});
