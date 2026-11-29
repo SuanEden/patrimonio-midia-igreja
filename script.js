@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.4.0";
+  const APP_VERSION = "1.4.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -296,7 +296,7 @@
     }).join("");
   }
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
-  function openModal(id) { $(id).classList.remove("hidden"); document.body.style.overflow = "hidden"; }
+  function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField) window.setTimeout(() => firstField.focus(), 80); }
   function closeModal(id) { $(id).classList.add("hidden"); document.body.style.overflow = ""; }
   function editAsset(id) {
     const a = state.assets.find(x => x.id === id);
@@ -305,6 +305,7 @@
     $("assetId").value = a.id; $("assetName").value = a.name; $("assetCategory").value = a.category;
     $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
     $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
+    $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes);
     openModal("assetModal");
   }
   function editPurchase(id) {
@@ -314,10 +315,12 @@
     $("purchaseId").value = p.id; $("purchaseName").value = p.name; $("purchasePriority").value = p.priority;
     $("purchaseQuantity").value = p.quantity; $("purchaseValue").value = p.value;
     $("purchaseStatus").value = p.status; $("purchaseUrl").value = p.url || ""; $("purchaseNotes").value = p.notes || "";
+    $("purchaseModal").querySelector(".optional-fields").open = Boolean(p.url || p.notes);
+    updatePurchaseLiveTotal();
     openModal("purchaseModal");
   }
-  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; }
-  function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; }
+  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
+  function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; $("purchaseModal").querySelector(".optional-fields").open = false; updatePurchaseLiveTotal(); }
 
 
   function formatInventoryForWhatsApp() {
@@ -470,15 +473,26 @@
   $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
   $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); openModal("purchaseModal"); });
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    const openModalElement = document.querySelector(".modal-backdrop:not(.hidden)");
+    if (openModalElement) closeModal(openModalElement.id);
+  });
   document.querySelectorAll(".modal-backdrop").forEach(backdrop => backdrop.addEventListener("click",e => { if (e.target === backdrop) closeModal(backdrop.id); }));
   $("assetForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("assetId").value;
     const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim()};
-    if (!record.name || !record.category) return;
+    if (!record.name || !record.category || !Number.isInteger(record.quantity) || record.quantity < 1) return;
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
   });
+  const updatePurchaseLiveTotal = () => {
+    const quantity = Math.max(0, Number($("purchaseQuantity").value) || 0);
+    const unitValue = Math.max(0, Number($("purchaseValue").value) || 0);
+    $("purchaseLiveTotal").textContent = money(quantity * unitValue);
+  };
+  ["purchaseQuantity", "purchaseValue"].forEach(id => $(id).addEventListener("input", updatePurchaseLiveTotal));
   $("purchaseForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("purchaseId").value;
