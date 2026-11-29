@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=20261129-23">
+  <link rel="stylesheet" href="style.css?v=20261129-24">
 </head>
 <body>
   <div class="app-shell">
@@ -55,7 +55,7 @@
       <header class="topbar">
         <button class="mobile-menu" id="mobileMenu" aria-label="Abrir menu">☰</button>
         <div class="breadcrumb">Mídia <span>/</span> <strong id="breadcrumbCurrent">Visão geral</strong></div>
-        <span class="app-version" id="appVersion" aria-label="Versão do sistema">v1.6.1</span>
+        <button type="button" class="app-version" id="appVersion" aria-label="Atualizar sistema" title="Clique para atualizar o sistema">v1.7.0</button>
         <div class="top-actions">
           <span class="save-state" role="status" aria-live="polite"><i></i> Salvo neste dispositivo</span>
           <button class="share-button" id="shareButton" type="button"><span aria-hidden="true">↗</span> Compartilhar</button>
@@ -90,7 +90,7 @@
       </section>
 
       <section class="view" id="view-inventory">
-        <div class="page-heading compact-heading"><div><div class="eyebrow">ACERVO DE EQUIPAMENTOS</div><h1>Inventário</h1><p>Registre os itens existentes e informe o número patrimonial quando disponível.</p></div><div class="page-heading-actions"><button class="primary-button copy-page-button" id="copyInventoryPageButton" type="button">▣ Copiar lista</button><button class="primary-button" id="addAssetButton"><span>＋</span> Adicionar item</button></div></div>
+        <div class="page-heading compact-heading"><div><div class="eyebrow">ACERVO DE EQUIPAMENTOS</div><h1>Inventário</h1><p>Registre os itens existentes e informe o número patrimonial quando disponível.</p></div><div class="page-heading-actions"><button class="primary-button copy-page-button" id="copyInventoryPageButton" type="button">▣ Copiar lista</button><button class="primary-button" id="addAssetButton"><span>＋</span> Adicionar item</button><button type="button" class="secondary-button" id="openPatrimonyLabels">▦ Etiquetas QR</button></div></div>
         <div class="folder-navigation" id="assetFolderNav" hidden><button type="button" class="secondary-button" data-folder-back="asset">← Voltar à lista</button><div class="folder-nav-info"><small>PASTA ABERTA</small><strong id="assetFolderName"></strong><span id="assetFolderInfo"></span></div><button type="button" class="primary-button" data-folder-add="asset">＋ Adicionar subitem</button></div>
         <div class="toolbar"><div class="search-box"><span>⌕</span><input id="inventorySearch" type="search" placeholder="Buscar equipamento ou patrimônio..."></div><select id="categoryFilter"><option value="">Todas as categorias</option></select><select id="conditionFilter"><option value="">Todos os estados</option><option>Bom</option><option>Regular</option><option>Danificado</option><option>Em manutenção</option><option>Não informado</option></select><span class="result-count" id="inventoryResultCount">0 registros</span></div>
         <div class="purchase-view-toolbar" role="group" aria-label="Visualização do inventário"><span>Visualização</span><div class="purchase-view-switch"><button type="button" data-inventory-view="table" aria-pressed="false">▤ Tabela editável</button><button type="button" data-inventory-view="kanban" class="active" aria-pressed="true">▦ Kanban</button></div></div><div id="inventoryTableView" hidden><div class="table-panel inventory-table-panel"><div class="table-scroll"><table class="inventory-table"><colgroup><col class="inventory-patrimony"><col class="inventory-equipment"><col class="inventory-category"><col class="inventory-quantity"><col class="inventory-condition"><col class="inventory-link"><col class="inventory-action"></colgroup><thead><tr><th class="patrimony-col">PATRIMÔNIO</th><th>EQUIPAMENTO</th><th>CATEGORIA</th><th class="qty-col">QTD.</th><th>CONSERVAÇÃO</th><th>LINK / REFERÊNCIA</th><th class="action-col">AÇÃO</th></tr></thead><tbody id="inventoryBody"></tbody></table></div><div class="table-empty hidden" id="inventoryEmpty">Nenhum item encontrado com esses filtros.</div></div>
@@ -147,9 +147,10 @@
       </div>
     </section>
   </div>
+  <div class="modal-backdrop hidden" id="patrimonyModal" role="dialog" aria-modal="true" aria-labelledby="patrimonyTitle"><section class="modal patrimony-modal"><div class="modal-heading"><div><span class="eyebrow">IDENTIFICAÇÃO PATRIMONIAL</span><h2 id="patrimonyTitle">Etiquetas QR</h2></div><button type="button" class="close-modal" data-close="patrimonyModal" aria-label="Fechar">×</button></div><div id="patrimonyContent"></div><div class="modal-actions" id="patrimonyActions"></div></section></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="script.js?v=20261129-23"></script>
+  <script src="script.js?v=20261129-24"></script>
   <script src="ui-controls.js?v=20261128-5"></script>
 </body>
 </html>
