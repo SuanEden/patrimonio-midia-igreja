@@ -437,6 +437,15 @@
   }
 
   $("shareButton").addEventListener("click", openShareModal);
+  $("mobileSettings").addEventListener("click", () => openModal("utilitiesModal"));
+  $("utilitiesModal").addEventListener("click", event => {
+    const actionButton = event.target.closest("[data-utility-action]");
+    if (!actionButton) return;
+    const action = actionButton.dataset.utilityAction;
+    closeModal("utilitiesModal");
+    const target = $(action);
+    if (target) target.click();
+  });
 
   $("copyInventoryPageButton").addEventListener("click", () =>
     copyShareText(formatInventoryForWhatsApp(), "Inventário copiado e pronto para colar no WhatsApp.")
