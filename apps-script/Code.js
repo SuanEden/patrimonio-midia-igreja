@@ -10,7 +10,9 @@ function doGet(e){
  let result;
  try{
   if(p.action==='health'){
-   const state=readState_();result={ok:true,apiVersion:'1.8.4',assets:state.assets.length,purchases:state.purchases.length};
+   const state=readState_();result={ok:true,apiVersion:'1.9.0',assets:state.assets.length,purchases:state.purchases.length};
+  }else if(p.action==='patchStatus'){
+   result=patchStatus_(p.operation);
   }else if(p.action==='getPhoto'){
    result={ok:true,image:getDrivePhoto_(p.fileId)};
   }else if(p.action==='photoStatus'){
@@ -61,7 +63,7 @@ function saveState_(data){
 function doPost(e){
  try{
   const raw=e&&e.postData&&e.postData.contents;if(!raw)throw new Error('Corpo vazio.');
-  const data=JSON.parse(raw);if(data.action==='uploadPhoto'){uploadDrivePhoto_(data);return jsonOutput_({ok:true});}
+  const data=JSON.parse(raw);if(data.action==='patchState'){patchState_(data);return jsonOutput_({ok:true});}if(data.action==='uploadPhoto'){uploadDrivePhoto_(data);return jsonOutput_({ok:true});}
   saveState_(data);
   return jsonOutput_({ok:true,savedAt:new Date().toISOString()});
  }catch(err){return jsonOutput_({ok:false,error:String(err.message||err)});}
@@ -170,4 +172,32 @@ function getDrivePhoto_(id){
  const file=DriveApp.getFileById(id),parents=file.getParents();let owned=false;while(parents.hasNext())if(parents.next().getId()===folderId)owned=true;
  if(!owned||file.getMimeType()!=='image/jpeg'||file.getSize()>180000)throw Error('Foto indisponível.');
  return 'data:image/jpeg;base64,'+Utilities.base64Encode(file.getBlob().getBytes());
+}
+
+function patchStatus_(op){op=String(op||'');if(!/^id-[a-z0-9]+$/.test(op))throw Error('Operação inválida.');const value=CacheService.getScriptCache().get('patch:'+op);return value?JSON.parse(value):{ok:true,done:false};}
+function normalizedField_(key,value){if(key==='quantity')return Number(value)||1;if(key==='value')return Number(value)||0;return String(value??'');}
+function patchState_(data){
+ const op=String(data.operation||''),changes=data.changes,cache=CacheService.getScriptCache();
+ if(!/^id-[a-z0-9]+$/.test(op)||!Array.isArray(changes)||changes.length>200)throw Error('Operação inválida.');
+ const lock=LockService.getScriptLock();lock.waitLock(20000);
+ try{
+  if(patchStatus_(op).done)return;
+  const state=readState_(),touched=new Set();
+  for(const ch of changes){
+   if(!['assets','purchases'].includes(ch.kind)||!ch.id)throw Error('Registro inválido.');
+   const list=state[ch.kind],index=list.findIndex(x=>x.id===ch.id),current=index>=0?list[index]:null,before=ch.before,after=ch.after;
+   const keys=ch.kind==='assets'?['id','name','category','quantity','patrimony','condition','url','notes','parentId','photoUrl']:['id','name','priority','quantity','value','status','url','notes','parentId'];
+   const equal=(a,b)=>a&&b?keys.every(k=>normalizedField_(k,a[k])===normalizedField_(k,b[k])):a===b;
+   if(!after){if(!current)continue;if(!equal(current,before))throw Error('Conflito ao excluir '+ch.id);list.splice(index,1);}
+   else if(!before){if(current){if(equal(current,after))continue;throw Error('Identificador já existente.');}list.push(Object.fromEntries(keys.map(k=>[k,normalizedField_(k,after[k])])));}
+   else{if(!current)throw Error('Registro excluído em outro dispositivo.');for(const k of keys){const old=normalizedField_(k,before[k]),next=normalizedField_(k,after[k]),now=normalizedField_(k,current[k]);if(old===next)continue;if(now!==old&&now!==next)throw Error('Conflito em '+current.name+' — '+k);current[k]=next;}}
+   touched.add(ch.kind);
+  }
+  const seen=new Set();
+  for(const a of state.assets){const code=String(a.patrimony||'').trim().toUpperCase();if(code){if(seen.has(code)||Number(a.quantity)!==1)throw Error('Patrimônio duplicado ou quantidade inválida: '+code);seen.add(code);}if(a.photoUrl&&!/^https?:\/\//i.test(a.photoUrl))throw Error('URL de foto inválida.');}
+  for(const kind of touched){const list=state[kind],ids=new Map(list.map(r=>[r.id,r]));for(const r of list)if(r.parentId&&(!ids.has(r.parentId)||r.parentId===r.id||ids.get(r.parentId).parentId))throw Error('Vínculo inválido: '+r.name);}
+  const ss=getSpreadsheet_();
+  for(const kind of touched){const spec=SHEETS[kind],sh=ss.getSheetByName(spec.name),rows=[spec.headers,...state[kind].map(a=>kind==='assets'?[a.id,a.name,a.category,a.quantity,a.patrimony,a.condition,a.url,a.notes,a.parentId,a.photoUrl]:[a.id,a.name,a.priority,a.quantity,a.value,a.status,a.url,a.notes,a.parentId])];const previous=sh.getLastRow();sh.getRange(1,1,rows.length,spec.headers.length).setValues(rows);if(previous>rows.length)sh.getRange(rows.length+1,1,previous-rows.length,spec.headers.length).clearContent();}
+  SpreadsheetApp.flush();cache.put('patch:'+op,JSON.stringify({ok:true,done:true}),21600);
+ }catch(e){cache.put('patch:'+op,JSON.stringify({ok:false,error:String(e.message||e).slice(0,500)}),600);throw e;}finally{lock.releaseLock();}
 }
