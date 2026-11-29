@@ -10,7 +10,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe every registered Apps Script deployment
+      - name: Probe the refreshed public Apps Script deployment
         shell: bash
         run: |
           set -euo pipefail
