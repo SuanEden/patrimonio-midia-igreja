@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.5.4";
+  const APP_VERSION = "1.5.5";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -644,7 +644,7 @@
     copyShareText($("shareLinkInput").value, "Link do sistema copiado.")
   );
 
-  $("appVersion").textContent = "VERSÃO " + APP_VERSION;
+  $("appVersion").textContent = "v" + APP_VERSION;
   $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
   $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); openModal("purchaseModal"); });
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
