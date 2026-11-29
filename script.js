@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.4.6";
+  const APP_VERSION = "1.4.7";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -36,6 +36,8 @@
   }));
 
   let state = loadState();
+  let inventoryView = "kanban";
+  try { if (localStorage.getItem("midia-inventory-view") === "table") inventoryView = "table"; } catch (_) {}
   let purchaseView = "kanban";
   let draggedPurchaseId = null;
   try { purchaseView = localStorage.getItem(PURCHASE_VIEW_KEY) === "table" ? "table" : "kanban"; } catch (error) { /* Kanban é o padrão. */ }
@@ -212,6 +214,62 @@
         <td><div class="row-actions"><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
+    renderInventoryKanban(rows);
+    applyInventoryView();
+  }
+  const inventoryConditions = ["Bom","Regular","Danificado","Em manutenção","Não informado"];
+  function applyInventoryView() {
+    $("inventoryTableView").hidden = inventoryView !== "table";
+    $("inventoryKanbanView").hidden = inventoryView !== "kanban";
+    document.querySelectorAll("[data-inventory-view]").forEach(b => {
+      const active = b.dataset.inventoryView === inventoryView;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+  }
+  function renderInventoryKanban(rows) {
+    const normalized = a => inventoryConditions.includes(a.condition) ? a.condition : "Não informado";
+    $("inventoryKanban").innerHTML = inventoryConditions.map((condition,index) => {
+      const items = rows.filter(a => normalized(a) === condition);
+      const cards = items.map(a => '<article class="kanban-card inventory-kanban-card" draggable="true" data-inventory-card="' + escapeHTML(a.id) + '">' +
+        '<div class="kanban-card-top"><span class="kanban-drag-handle inventory-drag-handle" title="Arrastar equipamento" aria-label="Arrastar equipamento">⠿</span><span class="inventory-category-label">' + escapeHTML(a.category) + '</span><button type="button" class="kanban-edit" data-inventory-edit="' + escapeHTML(a.id) + '" aria-label="Editar equipamento">✎</button></div>' +
+        '<h3>' + escapeHTML(a.name) + '</h3>' +
+        (a.notes ? '<p class="kanban-note">' + escapeHTML(a.notes) + '</p>' : '') +
+        '<div class="inventory-card-meta"><div><small>QUANTIDADE</small><strong>' + Number(a.quantity) + ' un.</strong></div><div><small>PATRIMÔNIO</small><strong>' + escapeHTML(a.patrimony || "Não informado") + '</strong></div></div>' +
+        '<label class="inventory-condition-select">Conservação<select data-inventory-condition="' + escapeHTML(a.id) + '">' + inventoryConditions.map(v => '<option' + (v === normalized(a) ? ' selected' : '') + '>' + v + '</option>').join("") + '</select></label>' +
+        (safeUrl(a.url) ? '<a class="open-link" href="' + escapeHTML(safeUrl(a.url)) + '" target="_blank" rel="noopener noreferrer">Abrir referência ↗</a>' : '') + '</article>').join("");
+      return '<section class="kanban-column inventory-stage stage-' + index + '"><header><div><span class="kanban-dot"></span><strong>' + condition + '</strong></div><span class="kanban-count">' + items.length + '</span></header><div class="kanban-dropzone" data-inventory-stage="' + condition + '">' + (cards || '<p class="kanban-empty">Nenhum equipamento</p>') + '</div></section>';
+    }).join("");
+  }
+  function moveInventoryCard(id, condition) {
+    if (!inventoryConditions.includes(condition)) return;
+    const asset = state.assets.find(a => a.id === id);
+    if (!asset || asset.condition === condition) return;
+    asset.condition = condition;
+    saveState();
+    render();
+    showToast("Conservação atualizada.");
+  }
+  function bindInventoryKanban() {
+    const board = $("inventoryKanban");
+    document.querySelectorAll("[data-inventory-view]").forEach(b => b.addEventListener("click", () => {
+      inventoryView = b.dataset.inventoryView;
+      try { localStorage.setItem("midia-inventory-view", inventoryView); } catch (_) {}
+      renderInventory();
+    }));
+    board.addEventListener("click", e => { const b = e.target.closest("[data-inventory-edit]"); if (b) editAsset(b.dataset.inventoryEdit); });
+    board.addEventListener("change", e => { if (e.target.matches("[data-inventory-condition]")) moveInventoryCard(e.target.dataset.inventoryCondition,e.target.value); });
+    let dragging = null, touch = null;
+    const clear = () => board.querySelectorAll(".is-over,.is-dragging").forEach(el => el.classList.remove("is-over","is-dragging"));
+    board.addEventListener("dragstart", e => { const card=e.target.closest("[data-inventory-card]"); if (!card) return; dragging=card.dataset.inventoryCard; e.dataTransfer.setData("text/plain",dragging); e.dataTransfer.effectAllowed="move"; card.classList.add("is-dragging"); });
+    board.addEventListener("dragover", e => { const zone=e.target.closest("[data-inventory-stage]"); if (!zone || !dragging) return; e.preventDefault(); zone.classList.add("is-over"); });
+    board.addEventListener("dragleave", e => { const zone=e.target.closest("[data-inventory-stage]"); if(zone && !zone.contains(e.relatedTarget)) zone.classList.remove("is-over"); });
+    board.addEventListener("drop", e => { const zone=e.target.closest("[data-inventory-stage]"); if (!zone || !dragging) return; e.preventDefault(); const id=dragging; dragging=null; clear(); moveInventoryCard(id,zone.dataset.inventoryStage); });
+    board.addEventListener("dragend", () => { dragging=null; clear(); });
+    board.addEventListener("pointerdown", e => { if(e.pointerType==="mouse" || !e.target.closest(".inventory-drag-handle")) return; const card=e.target.closest("[data-inventory-card]"); if(!card) return; touch={id:card.dataset.inventoryCard,pointer:e.pointerId}; e.target.setPointerCapture(e.pointerId); card.classList.add("is-dragging"); });
+    board.addEventListener("pointermove", e => { if(!touch || touch.pointer!==e.pointerId) return; board.querySelectorAll(".is-over").forEach(el=>el.classList.remove("is-over")); const zone=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-inventory-stage]"); if(zone) zone.classList.add("is-over"); });
+    board.addEventListener("pointerup", e => { if(!touch || touch.pointer!==e.pointerId) return; const id=touch.id; touch=null; const zone=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-inventory-stage]"); clear(); if(zone) moveInventoryCard(id,zone.dataset.inventoryStage); });
+    board.addEventListener("pointercancel", () => { touch=null; clear(); });
   }
   function priorityClass(priority) { return {"Alta":"high","Média":"medium","Baixa":"low"}[priority] || "medium"; }
   function renderPurchases() {
@@ -792,6 +850,7 @@
   document.addEventListener("fullscreenchange",() => { if (!document.fullscreenElement && document.body.classList.contains("presentation-mode")) exitPresentation(); });
 
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
+  bindInventoryKanban();
   render();
   loadFromCloud();
 })();
