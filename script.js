@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.8.3";
+  const APP_VERSION = "1.8.4";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -351,17 +351,27 @@
   function selectionStatus(){const n=selectedAssets.size;$("scanPatrimony").textContent=n?"Escanear QR ("+n+")":"Escanear patrimônio";$("clearAssetSelection").hidden=!n;}
   function photoMarkup(a){
     const url=safeUrl(a.photoUrl);
-    return '<div class="equipment-photo-frame'+(url?' has-photo':'')+'"><div class="equipment-photo-placeholder"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg><span>Sem foto</span></div>'+(url?'<img class="asset-photo" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(url)+'" alt="Foto de '+escapeHTML(a.name)+'">':'')+'</div>';
+    const driveRef=drivePhotoId(url);
+    return '<div class="equipment-photo-frame'+(url?' has-photo':'')+'"><div class="equipment-photo-placeholder"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg><span>Sem foto</span></div>'+(url?'<img class="asset-photo" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(driveRef?"":url)+'" '+(driveRef?'data-drive-photo="'+escapeHTML(driveRef)+'"':"")+' alt="Foto de '+escapeHTML(a.name)+'">':'')+'</div>';
   }
-  document.addEventListener("error",e=>{if(e.target.matches?.("img.asset-photo")){e.target.closest(".equipment-photo-frame")?.classList.remove("has-photo");e.target.hidden=true;}},true);
+  function drivePhotoId(url){const match=String(url||"").match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)\/view$/);return match?match[1]:"";}
+  const drivePhotoCache=new Map();
+  function hydrateDrivePhotos(){document.querySelectorAll("img[data-drive-photo]").forEach(img=>{if(img.dataset.loading)return;img.dataset.loading="1";const id=img.dataset.drivePhoto;if(!drivePhotoCache.has(id))drivePhotoCache.set(id,requestCloudState({action:"getPhoto",fileId:id}).then(r=>{if(!r?.ok||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.image||""))throw Error(r?.error||"Foto indisponível");return r.image;}).catch(e=>{drivePhotoCache.delete(id);throw e;}));drivePhotoCache.get(id).then(src=>{img.src=src;}).catch(()=>{img.closest(".equipment-photo-frame")?.classList.remove("has-photo");img.hidden=true;});});}
+  new MutationObserver(hydrateDrivePhotos).observe(document.body,{childList:true,subtree:true});
+  document.addEventListener("error",e=>{if(e.target.matches?.("img.asset-photo")&&(!e.target.dataset.drivePhoto||e.target.getAttribute("src"))){e.target.closest(".equipment-photo-frame")?.classList.remove("has-photo");e.target.hidden=true;}},true);
   function updatePhotoPreview(){
     const url=safeUrl($("assetPhotoUrl").value);
     $("assetPhotoPreview").innerHTML=photoMarkup({name:$("assetName").value||"equipamento",photoUrl:url});
-    $("removeAssetPhoto").disabled=!$("assetPhotoUrl").value;
+    if(pendingPhoto){const frame=$("assetPhotoPreview").querySelector(".equipment-photo-frame");frame.classList.add("has-photo");frame.querySelector("img")?.remove();const image=document.createElement("img");image.className="asset-photo";image.alt="Prévia da foto";image.src=pendingPhoto;frame.append(image);}
+    $("removeAssetPhoto").disabled=!$("assetPhotoUrl").value&&!pendingPhoto;
     $("changeAssetPhoto").textContent=url?"Trocar foto":"Adicionar foto";
   }
-  $("assetPhotoUrl").addEventListener("input",updatePhotoPreview);
-  $("removeAssetPhoto").addEventListener("click",()=>{$("assetPhotoUrl").value="";updatePhotoPreview();});
+  let pendingPhoto="",photoReading=false,photoUploadId="";
+  $("assetPhotoUrl").addEventListener("input",()=>{pendingPhoto="";photoUploadId="";updatePhotoPreview();});
+  async function choosePhoto(file){if(!file)return;if(file.size>20*1024*1024){showToast("Escolha uma imagem de até 20 MB.");return;}photoReading=true;const button=$("assetForm").querySelector("button[type=submit]");button.disabled=true;let bitmap;try{bitmap=await createImageBitmap(file);const canvas=document.createElement("canvas"),ratio=Math.min(1,960/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);let quality=.8,data=canvas.toDataURL("image/jpeg",quality);while(data.length>240000&&quality>.25){quality-=.1;data=canvas.toDataURL("image/jpeg",quality);}if(data.length>240000)throw Error("Foto ainda muito grande.");pendingPhoto=data;photoUploadId=uid();updatePhotoPreview();$("photoUploadStatus").textContent="Foto preparada. Salve para enviar ao Google Drive.";}catch(e){showToast("Não foi possível abrir a foto: "+e.message);}finally{bitmap?.close();photoReading=false;button.disabled=false;}}
+  $("takeAssetPhoto").addEventListener("click",()=>$("assetCameraInput").click());$("chooseAssetPhoto").addEventListener("click",()=>$("assetGalleryInput").click());
+  ["assetCameraInput","assetGalleryInput"].forEach(id=>$(id).addEventListener("change",e=>{choosePhoto(e.target.files[0]);e.target.value="";}));
+  $("removeAssetPhoto").addEventListener("click",()=>{pendingPhoto="";photoUploadId="";$("assetPhotoUrl").value="";$("photoUploadStatus").textContent="";updatePhotoPreview();});
   $("changeAssetPhoto").addEventListener("click",()=>{$("assetPhotoUrl").focus();$("assetPhotoUrl").select();});
   function viewEquipment(id){
     const a=state.assets.find(x=>x.id===id);if(!a)return;
@@ -828,7 +838,7 @@
     if (!a) return;
     $("assetModalTitle").textContent = "Editar equipamento";
     $("assetId").value = a.id; parentOptions("asset",a.id,a.parentId); $("assetName").value = a.name; $("assetCategory").value = a.category;
-    $("assetPhotoUrl").value = a.photoUrl || ""; updatePhotoPreview(); $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
+    pendingPhoto="";photoUploadId="";$("photoUploadStatus").textContent="";$("assetPhotoUrl").value = a.photoUrl || ""; updatePhotoPreview(); $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
     $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
     $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes || a.photoUrl);
     openModal("assetModal");
@@ -845,12 +855,25 @@
     updatePurchaseLiveTotal();
     openModal("purchaseModal");
   }
+  async function uploadEquipmentPhoto(original){
+    if(!cloudReady||unsynced||savingCloud||qrSaving||pendingQr||photoReading){showToast("Sincronize as alterações antes de enviar a foto.");return;}
+    const button=$("assetForm").querySelector("button[type=submit]");button.disabled=true;savingCloud=true;const status=$("photoUploadStatus"),operation=photoUploadId;
+    try{
+      status.textContent="Enviando foto ao Google Drive…";
+      await fetch(API_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify({action:"uploadPhoto",id:original.id,old:original.photoUrl||"",operation,image:pendingPhoto})});
+      // The cross-origin POST response is opaque. Confirm the exact operation via JSONP.
+      let result=null;
+      for(let i=0;i<8;i++){result=await requestCloudState({action:"photoStatus",id:original.id,operation});if(result?.ok&&result.done)break;if(result?.error)throw Error(result.error);await new Promise(r=>setTimeout(r,1200));}
+      if(!result?.done||!Array.isArray(result.state?.assets))throw Error("Envio não confirmado. Tente salvar novamente.");
+      state=result.state;pendingPhoto="";photoUploadId="";try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}render();closeModal("assetModal");showToast("Foto salva no Google Drive.");
+    }catch(e){status.textContent="Falha no envio: "+e.message;showToast(e.message);}finally{savingCloud=false;button.disabled=false;}
+  }
   async function saveEquipmentPhoto(record,original){
     if(!cloudReady||unsynced||savingCloud||qrSaving||pendingQr){showToast("Sincronize as alterações pendentes antes de salvar a foto.");return;}
     const button=$("assetForm").querySelector("button[type=submit]");button.disabled=true;savingCloud=true;
     try{const response=await requestCloudState({action:"setPhoto",id:record.id,photo:record.photoUrl,old:original.photoUrl||""});if(!response?.ok||!Array.isArray(response.state?.assets))throw new Error(response?.error||"Resposta inválida.");state=response.state;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}render();closeModal("assetModal");showToast("Foto salva na planilha.");}catch(error){showToast("Não foi possível salvar a foto: "+error.message);}finally{savingCloud=false;button.disabled=false;}
   }
-  function resetAssetForm() { $("assetForm").reset(); updatePhotoPreview(); $("assetId").value = ""; parentOptions("asset",""); $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
+  function resetAssetForm() { pendingPhoto="";photoUploadId="";$("photoUploadStatus").textContent="";$("assetForm").reset(); updatePhotoPreview(); $("assetId").value = ""; parentOptions("asset",""); $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
   function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; parentOptions("purchase",""); $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; $("purchaseModal").querySelector(".optional-fields").open = false; updatePurchaseLiveTotal(); }
 
 
@@ -1022,6 +1045,7 @@
     const original=state.assets.find(a=>a.id===id);
     if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
     record.patrimony=normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
+    if(pendingPhoto){if(!original){showToast("Cadastre o equipamento primeiro e depois adicione a foto.");return;}if(!Object.keys(record).filter(k=>k!=="photoUrl").every(k=>String(record[k]??"")===String(original[k]??""))){showToast("Salve as outras alterações separadamente antes de enviar a foto.");return;}uploadEquipmentPhoto(original);return;}
     if(original&&Object.keys(record).filter(k=>k!=="photoUrl").every(k=>String(record[k]??"")===String(original[k]??""))&&String(record.photoUrl||"")!==String(original.photoUrl||"")){saveEquipmentPhoto(record,original);return;}
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");

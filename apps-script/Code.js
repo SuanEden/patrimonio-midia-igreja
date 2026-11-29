@@ -10,7 +10,11 @@ function doGet(e){
  let result;
  try{
   if(p.action==='health'){
-   const state=readState_();result={ok:true,apiVersion:'1.8.3',assets:state.assets.length,purchases:state.purchases.length};
+   const state=readState_();result={ok:true,apiVersion:'1.8.4',assets:state.assets.length,purchases:state.purchases.length};
+  }else if(p.action==='getPhoto'){
+   result={ok:true,image:getDrivePhoto_(p.fileId)};
+  }else if(p.action==='photoStatus'){
+   result=photoStatus_(p);
   }else if(p.action==='setPhoto'){
    result={ok:true,state:setPhoto_(p)};
   }else if(p.action==='linkQr'){
@@ -57,7 +61,8 @@ function saveState_(data){
 function doPost(e){
  try{
   const raw=e&&e.postData&&e.postData.contents;if(!raw)throw new Error('Corpo vazio.');
-  saveState_(JSON.parse(raw));
+  const data=JSON.parse(raw);if(data.action==='uploadPhoto'){uploadDrivePhoto_(data);return jsonOutput_({ok:true});}
+  saveState_(data);
   return jsonOutput_({ok:true,savedAt:new Date().toISOString()});
  }catch(err){return jsonOutput_({ok:false,error:String(err.message||err)});}
 }
@@ -120,4 +125,49 @@ function setPhoto_(p){
  if(!id||photo.length>600||photo&&!/^https?:\/\//i.test(photo))throw new Error('URL de foto inválida.');
  const lock=LockService.getScriptLock();lock.waitLock(20000);
  try{const ss=getSpreadsheet_(),sh=ss.getSheetByName(SHEETS.assets.name),rows=readSheet_(ss,SHEETS.assets),i=rows.findIndex(r=>String(r[0])===id);if(i<0)throw new Error('Equipamento não encontrado.');const current=String(rows[i][9]||'');if(current!==photo){if(current!==old)throw new Error('A foto mudou na planilha. Atualize antes de tentar novamente.');sh.getRange(1,10).setValue('URL da foto');sh.getRange(i+2,10).setValue(photo);SpreadsheetApp.flush();}return readState_();}finally{lock.releaseLock();}
+}
+
+function photoFolder_(){
+ const props=PropertiesService.getScriptProperties(),saved=props.getProperty('PHOTO_FOLDER_ID');
+ if(saved)return DriveApp.getFolderById(saved);
+ const sheet=DriveApp.getFileById(SPREADSHEET_ID),parents=sheet.getParents(),parent=parents.hasNext()?parents.next():DriveApp.getRootFolder();
+ const folder=parent.createFolder('Patrimônio da Mídia — Fotos dos equipamentos');
+ props.setProperty('PHOTO_FOLDER_ID',folder.getId());return folder;
+}
+function drivePhotoRef_(id){return 'https://drive.google.com/file/d/'+id+'/view';}
+function photoStatus_(p){
+ const op=String(p.operation||''),id=String(p.id||'');if(!/^id-[a-z0-9]+$/.test(op))throw Error('Operação inválida.');
+ const cache=CacheService.getScriptCache(),err=cache.get('photoError:'+op);if(err)return {ok:false,error:err};
+ const state=readState_(),asset=state.assets.find(a=>a.id===id);if(!asset)throw Error('Equipamento não encontrado.');
+ const match=String(asset.photoUrl||'').match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)\/view$/);
+ if(!match)return {ok:true,done:false};
+ const folderId=PropertiesService.getScriptProperties().getProperty('PHOTO_FOLDER_ID');if(!folderId)return {ok:true,done:false};
+ const file=DriveApp.getFileById(match[1]),parents=file.getParents();let owned=false;while(parents.hasNext())if(parents.next().getId()===folderId)owned=true;
+ if(!owned||file.getDescription()!=='patrimonio-photo:'+id+':'+op)return {ok:true,done:false};
+ return {ok:true,done:true,state};
+}
+function uploadDrivePhoto_(p){
+ const id=String(p.id||''),op=String(p.operation||''),image=String(p.image||''),old=String(p.old||'');
+ if(!/^id-[a-z0-9]+$/.test(op)||!id||image.length>240000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image))throw Error('Imagem inválida.');
+ const cache=CacheService.getScriptCache(),lock=LockService.getScriptLock();lock.waitLock(20000);
+ let created=null;
+ try{
+  const ss=getSpreadsheet_(),sh=ss.getSheetByName(SHEETS.assets.name),rows=readSheet_(ss,SHEETS.assets),i=rows.findIndex(r=>String(r[0])===id);
+  if(i<0)throw Error('Cadastre o equipamento primeiro.');
+  const current=String(rows[i][9]||'');
+  if(current!==old){if(photoStatus_(p).done)return;throw Error('A foto mudou na planilha. Atualize o cadastro.');}
+  const bytes=Utilities.base64Decode(image.split(',')[1]);if(bytes.length<4||(bytes[0]&255)!==255||(bytes[1]&255)!==216)throw Error('JPEG inválido.');
+  const folder=photoFolder_(),name=id.replace(/[^A-Za-z0-9_-]/g,'_')+'-'+op+'.jpg';
+  const found=folder.getFilesByName(name);const file=found.hasNext()?found.next():(created=folder.createFile(Utilities.newBlob(bytes,'image/jpeg',name)));
+  file.setDescription('patrimonio-photo:'+id+':'+op);
+  sh.getRange(1,10).setValue('URL da foto');sh.getRange(i+2,10).setValue(drivePhotoRef_(file.getId()));SpreadsheetApp.flush();created=null;cache.remove('photoError:'+op);
+ }catch(e){if(created){try{created.setTrashed(true);}catch(_){}}cache.put('photoError:'+op,String(e.message||e).slice(0,500),600);throw e;}finally{lock.releaseLock();}
+}
+function getDrivePhoto_(id){
+ id=String(id||'');if(!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Foto inválida.');
+ if(!readState_().assets.some(a=>a.photoUrl===drivePhotoRef_(id)))throw Error('Foto não vinculada.');
+ const folderId=PropertiesService.getScriptProperties().getProperty('PHOTO_FOLDER_ID');if(!folderId)throw Error('Pasta não configurada.');
+ const file=DriveApp.getFileById(id),parents=file.getParents();let owned=false;while(parents.hasNext())if(parents.next().getId()===folderId)owned=true;
+ if(!owned||file.getMimeType()!=='image/jpeg'||file.getSize()>180000)throw Error('Foto indisponível.');
+ return 'data:image/jpeg;base64,'+Utilities.base64Encode(file.getBlob().getBytes());
 }
