@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.5.5";
+  const APP_VERSION = "1.6.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -199,18 +199,63 @@
     const parent=parentOf(list,item);
     return parent?'<small class="subitem-label">↳ '+escapeHTML(parent.name)+'</small>':"";
   }
-  const expandedFolders = new Set();
-  function childrenPanel(list,item,kind) {
-    const children=list.filter(x=>parentOf(list,x)?.id===item.id);
-    if(!children.length)return "";
-    const key=kind+":"+item.id;
-    return '<details class="subitem-panel" data-folder-key="'+escapeHTML(key)+'"'+(expandedFolders.has(key)?' open':'')+'><summary><span class="subitem-folder-icon" aria-hidden="true">▰</span> '+(kind==="purchase"?"Produtos e subitens":"Acessórios e subitens")+' <span class="subitem-count">'+children.length+'</span></summary><div class="subitem-folder-content">'+children.map(x=>'<div class="subitem-entry"><button type="button" class="subitem-edit" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'"><strong>'+escapeHTML(x.name)+'</strong><small>'+Number(x.quantity)+' un. · '+escapeHTML(kind==="asset"?(x.condition||"Não informado"):(x.status||"Pendente"))+(kind==="purchase"?" · "+money(Number(x.quantity)*Number(x.value)):"")+(kind==="asset"&&x.patrimony?" · Patrimônio: "+escapeHTML(x.patrimony):"")+'</small><span class="subitem-edit-hint">Editar ↗</span></button><button type="button" class="subitem-remove" data-remove-child="'+escapeHTML(x.id)+'" data-child-kind="'+kind+'" aria-label="Excluir '+escapeHTML(x.name)+'" title="Excluir subitem">×</button></div>').join("")+'</div></details>';
+  const activeFolder={asset:"",purchase:""};
+  const previousFolderView={asset:"",purchase:""};
+  function currentFolder(kind){
+    const list=kind==="asset"?state.assets:state.purchases;
+    const item=list.find(x=>x.id===activeFolder[kind]);
+    if(!item)activeFolder[kind]="";
+    return item||null;
   }
-  document.addEventListener("toggle",e=>{
-    const el=e.target;
-    if(!el.matches?.("details[data-folder-key]"))return;
-    if(el.open)expandedFolders.add(el.dataset.folderKey);else expandedFolders.delete(el.dataset.folderKey);
-  },true);
+  function childrenPanel(list,item,kind){
+    const children=list.filter(x=>parentOf(list,x)?.id===item.id);
+    if(!children.length&&!(kind==="purchase"&&isPurchaseFolder(item)))return "";
+    return '<button type="button" class="folder-open-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'"><span aria-hidden="true">▰</span><span>'+ (kind==="purchase"?"Abrir pasta":"Abrir acessórios") +'</span><span class="folder-item-count">'+children.length+'</span><span aria-hidden="true">›</span></button>';
+  }
+  function clearFolderFilters(kind){
+    for(const id of kind==="asset"?["inventorySearch","categoryFilter","conditionFilter"]:["purchaseSearch","priorityFilter","purchaseStatusFilter"])$(id).value="";
+  }
+  function openFolder(kind,id){
+    const list=kind==="asset"?state.assets:state.purchases;
+    if(!list.some(x=>x.id===id&&!x.parentId))return;
+    previousFolderView[kind]=kind==="asset"?inventoryView:purchaseView;
+    activeFolder[kind]=id;clearFolderFilters(kind);
+    if(kind==="asset"){inventoryView="table";renderInventory();}else{purchaseView="table";renderPurchases();}
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function backFolder(kind){
+    activeFolder[kind]="";clearFolderFilters(kind);
+    if(kind==="asset"){inventoryView=previousFolderView.asset||inventoryView;renderInventory();}
+    else{purchaseView=previousFolderView.purchase||purchaseView;renderPurchases();}
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function renderFolderNavigation(kind,folder){
+    const nav=$(kind+"FolderNav");nav.hidden=!folder;
+    const section=$("view-"+(kind==="asset"?"inventory":"purchases"));
+    section.classList.toggle("folder-open",Boolean(folder));
+    if(!folder)return;
+    const list=(kind==="asset"?state.assets:state.purchases).filter(x=>x.parentId===folder.id);
+    $(kind+"FolderName").textContent=folder.name;
+    $(kind+"FolderInfo").textContent=list.length+" "+(kind==="asset"?"equipamentos":"produtos")+(kind==="purchase"?" · "+money(list.reduce((n,x)=>n+Number(x.quantity)*Number(x.value),0)):"");
+  }
+  document.addEventListener("click",e=>{
+    const open=e.target.closest("[data-open-folder]");
+    if(open){openFolder(open.dataset.folderKind,open.dataset.openFolder);return;}
+    const back=e.target.closest("[data-folder-back]");
+    if(back){backFolder(back.dataset.folderBack);return;}
+    const add=e.target.closest("[data-folder-add]");
+    if(add){
+      const kind=add.dataset.folderAdd,folder=currentFolder(kind);if(!folder)return;
+      if(kind==="asset"){resetAssetForm();$("assetParent").value=folder.id;openModal("assetModal");}
+      else{resetPurchaseForm();$("purchaseParent").value=folder.id;openModal("purchaseModal");}
+    }
+  });
+  $("addPurchaseFolder").addEventListener("click",()=>{
+    const name=prompt("Nome da nova pasta de compras:");
+    if(!name||!name.trim())return;
+    state.purchases.push({id:"folder-"+uid(),name:name.trim().slice(0,90),priority:"Média",quantity:1,value:0,status:"Pendente",url:"",notes:"Pasta de organização; não representa uma compra.",parentId:""});
+    saveState();render();showToast("Pasta criada.");
+  });
   document.addEventListener("click",e=>{
     const button=e.target.closest("[data-remove-child]");
     if(!button)return;
@@ -259,23 +304,24 @@
   }
   function renderInventory() {
     categoryOptions();
+    const folder=currentFolder("asset");renderFolderNavigation("asset",folder);
     const query = $("inventorySearch").value.trim().toLocaleLowerCase("pt-BR");
     const category = $("categoryFilter").value;
     const condition = $("conditionFilter").value;
     const rows = state.assets.filter(a =>
-      (!query || (a.name + " " + a.patrimony + " " + a.category).toLocaleLowerCase("pt-BR").includes(query)) &&
+      (!folder || a.parentId===folder.id) && (!query || (a.name + " " + a.patrimony + " " + a.category).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!category || a.category === category) && (!condition || a.condition === condition)
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
-    $("inventoryBody").innerHTML = visibleRoots(rows,state.assets).map(a => `
+    $("inventoryBody").innerHTML = (folder?rows:visibleRoots(rows,state.assets)).map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
         <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
         <td class="inventory-name-cell"><div class="inventory-name-fields"><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento">${childrenPanel(state.assets,a,"asset")}</div></td>
         <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
-        <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
+        <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir link</a></div></td>
         <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="asset" data-subitem-id="${escapeHTML(a.id)}" title="Editar vínculo" aria-label="Editar equipamento">✎</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}${state.assets.some(x=>parentOf(state.assets,x)?.id===a.id)?" · "+state.assets.filter(x=>parentOf(state.assets,x)?.id===a.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
@@ -284,8 +330,8 @@
   }
   const inventoryConditions = ["Bom","Regular","Danificado","Em manutenção","Não informado"];
   function applyInventoryView() {
-    $("inventoryTableView").hidden = inventoryView !== "table";
-    $("inventoryKanbanView").hidden = inventoryView !== "kanban";
+    $("inventoryTableView").hidden = !activeFolder.asset && inventoryView !== "table";
+    $("inventoryKanbanView").hidden = Boolean(activeFolder.asset) || inventoryView !== "kanban";
     document.querySelectorAll("[data-inventory-view]").forEach(b => {
       const active = b.dataset.inventoryView === inventoryView;
       b.classList.toggle("active", active);
@@ -390,14 +436,15 @@
 
   function renderPurchases() {
     closePriorityMenu();
+    const folder=currentFolder("purchase");renderFolderNavigation("purchase",folder);
     const query = $("purchaseSearch").value.trim().toLocaleLowerCase("pt-BR");
     const priority = $("priorityFilter").value;
     const status = $("purchaseStatusFilter").value;
-    const rows = state.purchases.filter(p => (!isPurchaseFolder(p) || (!priority && !status && !folderProducts(p).length)) &&
+    const rows = state.purchases.filter(p => (!folder || p.parentId===folder.id) && (!isPurchaseFolder(p) || (!priority && !status && !folderProducts(p).length)) &&
       (!query || (p.name + " " + (p.notes || "") + " " + (parentOf(state.purchases,p)?.name||"")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
-    $("purchasesBody").innerHTML = visibleRoots(rows,state.purchases).map(p => {
+    $("purchasesBody").innerHTML = (folder?rows:visibleRoots(rows,state.purchases)).map(p => {
       const total = Number(p.quantity) * Number(p.value);
       if(isPurchaseFolder(p)){
         const items=folderProducts(p),done=items.filter(x=>x.status==="Comprado").length;
@@ -410,7 +457,7 @@
         <td><input class="inline-field money-input" data-purchase-field="value" data-id="${escapeHTML(p.id)}" type="number" min="0" step="0.01" value="${Number(p.value)}" aria-label="Valor unitário em reais"></td>
         <td class="money" data-purchase-total="${escapeHTML(p.id)}">${money(total)}</td>
         <td><select class="inline-field" data-purchase-field="status" data-id="${escapeHTML(p.id)}"><option ${p.status==="Pendente"?"selected":""}>Pendente</option><option ${p.status==="Comprado"?"selected":""}>Comprado</option></select></td>
-        <td><div class="link-editor"><input class="inline-field url-field" data-purchase-field="url" data-id="${escapeHTML(p.id)}" type="url" value="${escapeHTML(p.url || "")}" placeholder="Colar link aqui"><a class="open-link ${p.url ? "" : "is-disabled"}" href="${p.url ? escapeHTML(p.url) : "#"}" target="_blank" rel="noopener noreferrer" ${p.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
+        <td><div class="link-editor"><input class="inline-field url-field" data-purchase-field="url" data-id="${escapeHTML(p.id)}" type="url" value="${escapeHTML(p.url || "")}" placeholder="Colar link aqui"><a class="open-link ${p.url ? "" : "is-disabled"}" href="${p.url ? escapeHTML(p.url) : "#"}" target="_blank" rel="noopener noreferrer" ${p.url ? "" : 'aria-disabled="true"'}>↗ Abrir link</a></div></td>
         <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="purchase" data-subitem-id="${escapeHTML(p.id)}" title="Editar vínculo" aria-label="Editar compra">✎</button><button class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${money(total)} · ${escapeHTML(p.priority)}${state.purchases.some(x=>parentOf(state.purchases,x)?.id===p.id)?" · "+state.purchases.filter(x=>parentOf(state.purchases,x)?.id===p.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`;
     }).join("");
@@ -453,7 +500,7 @@
       (purchased.length ? purchased.map(renderCard).join("") : "<p class=\"kanban-empty\">Arraste os itens comprados para cá.</p>") + "</div></section>";
   }
   function applyPurchaseView() {
-    const isKanban = purchaseView === "kanban";
+    const isKanban = !activeFolder.purchase && purchaseView === "kanban";
     $("purchaseTableView").hidden = isKanban;
     $("purchaseKanbanView").hidden = !isKanban;
     document.querySelectorAll("[data-purchase-view]").forEach(button => {
@@ -462,7 +509,53 @@
       button.setAttribute("aria-pressed", String(active));
     });
   }
+
+  // Native SVG and CSS conic gradients: adapted from Atlas FinanceCharts.tsx.
+  const mediaChartDefinitions=[
+    {id:"budget",title:"Investimento por categoria",type:"donut",currency:true},
+    {id:"condition",title:"Conservação dos equipamentos",type:"bar",currency:false},
+    {id:"progress",title:"Andamento das compras",type:"donut",currency:false},
+    {id:"priority",title:"Prioridade das compras",type:"bar",currency:false},
+    {id:"identification",title:"Identificação patrimonial",type:"donut",currency:false}
+  ];
+  const mediaChartColors=["#786be0","#21866c","#477ed0","#d28a35","#bf5368","#36a9a2","#9d78cf","#728da0"];
+  const mediaChartKey="midia-charts-v1";
+  let mediaChartConfig={};
+  try{mediaChartConfig=JSON.parse(localStorage.getItem(mediaChartKey)||"{}")||{};}catch{}
+  function chartRows(id){
+    const products=purchaseProducts();
+    const group=(list,key,value)=>{const map=new Map();for(const item of list){const k=key(item);map.set(k,(map.get(k)||0)+value(item));}return [...map].map(([label,value])=>({label,value}));};
+    if(id==="budget")return group(products,p=>parentOf(state.purchases,p)?.name||"Compras independentes",p=>Math.round(Number(p.value)*100)*Number(p.quantity)).map(r=>({...r,value:r.value/100})).sort((a,b)=>b.value-a.value);
+    if(id==="condition")return ["Bom","Regular","Danificado","Em manutenção","Não informado"].map((label,i)=>({label:label==="Não informado"?"Não avaliado":label,value:state.assets.filter(a=>(a.condition||"Não informado")===label).reduce((n,a)=>n+Number(a.quantity),0),color:["#21866c","#d28a35","#bf5368","#477ed0","#728da0"][i]}));
+    if(id==="progress")return [{label:"Pendentes",value:products.filter(p=>p.status!=="Comprado").length,color:"#d28a35"},{label:"Adquiridos",value:products.filter(p=>p.status==="Comprado").length,color:"#21866c"}];
+    if(id==="priority")return ["Alta","Média","Baixa"].map((label,i)=>({label,value:products.filter(p=>(p.priority||"Média")===label).length,color:["#bf5368","#d28a35","#477ed0"][i]}));
+    return [{label:"Com patrimônio",value:state.assets.filter(a=>String(a.patrimony||"").trim()).length,color:"#21866c"},{label:"Sem patrimônio",value:state.assets.filter(a=>!String(a.patrimony||"").trim()).length,color:"#d28a35"}];
+  }
+  function mediaChartVisual(rows,type,currency,title){
+    const fmt=n=>currency?money(n):Number(n).toLocaleString("pt-BR");
+    const data=rows.map((r,i)=>({...r,value:Math.max(0,Number(r.value)||0),color:r.color||mediaChartColors[i%mediaChartColors.length]}));
+    const total=data.reduce((a,r)=>a+r.value,0);
+    const legend='<div class="media-chart-legend">'+data.map(r=>'<div><i style="background:'+r.color+'"></i><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(fmt(r.value))+'</strong></div>').join("")+'</div>';
+    if(!total)return '<p class="media-chart-empty">Nenhum valor disponível.</p>'+legend;
+    if(type==="donut"||type==="pie"){
+      let offset=0;const stops=data.filter(r=>r.value>0).map(r=>{const start=offset;offset+=r.value/total*100;return r.color+" "+start+"% "+offset+"%";});
+      return '<div class="media-circular-layout"><div class="media-donut '+(type==="pie"?"media-pie":"")+'" style="background:conic-gradient('+stops.join(",")+')" role="img" aria-label="'+escapeHTML(data.map(r=>r.label+": "+fmt(r.value)).join("; "))+'">'+(type==="donut"?'<div><small>Total</small><strong>'+escapeHTML(fmt(total))+'</strong></div>':'')+'</div>'+legend+'</div>';
+    }
+    // SVG bars, scales and exact-value tooltips as in Atlas, adapted to long labels.
+    const max=Math.max(...data.map(r=>r.value),1),height=data.length*45+30;
+    const bars=data.map((r,i)=>{const y=12+i*45,w=r.value/max*325;return '<g><text x="10" y="'+(y+12)+'" font-size="13" fill="currentColor">'+escapeHTML(r.label.length>29?r.label.slice(0,28)+"…":r.label)+'</text><rect x="10" y="'+(y+19)+'" width="325" height="12" rx="5" fill="var(--surface-3)"/><rect x="10" y="'+(y+19)+'" width="'+w+'" height="12" rx="5" fill="'+r.color+'"><title>'+escapeHTML(r.label+": "+fmt(r.value))+'</title></rect><text x="345" y="'+(y+29)+'" font-size="13" fill="currentColor">'+escapeHTML(fmt(r.value))+'</text></g>';}).join("");
+    return '<svg class="media-chart-svg" viewBox="0 0 460 '+height+'" role="img" aria-label="'+escapeHTML(title)+'">'+bars+'</svg>';
+  }
+  function renderMediaCharts(){
+    const board=$("mediaCharts");if(!board)return;
+    board.innerHTML=mediaChartDefinitions.map(d=>{const rows=chartRows(d.id),cfg=mediaChartConfig[d.id]||{},type=["bar","donut","pie"].includes(cfg.type)?cfg.type:d.type;return '<article class="panel media-chart-card '+(cfg.wide?"media-chart-wide":"")+'"><header><div><span class="eyebrow">ANÁLISE</span><h3>'+escapeHTML(d.title)+'</h3></div><div class="media-chart-tools"><select aria-label="Tipo de gráfico de '+escapeHTML(d.title)+'" data-chart-type="'+d.id+'">'+[["bar","Barras"],["donut","Rosca"],["pie","Pizza"]].map(([v,n])=>'<option value="'+v+'"'+(type===v?" selected":"")+'>'+n+'</option>').join("")+'</select><button type="button" class="icon-button" data-chart-width="'+d.id+'" aria-label="Alternar largura do gráfico" title="Alternar largura">↔</button></div></header>'+mediaChartVisual(rows,type,d.currency,d.title)+'<details class="media-chart-details"><summary>Ver valores detalhados</summary><div>'+rows.map(r=>'<div><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(d.currency?money(r.value):String(r.value))+'</strong></div>').join("")+'</div></details></article>';}).join("");
+  }
+  function saveMediaChartConfig(){try{localStorage.setItem(mediaChartKey,JSON.stringify(mediaChartConfig));}catch{}renderMediaCharts();}
+  $("mediaCharts").addEventListener("change",e=>{const id=e.target.dataset.chartType;if(!mediaChartDefinitions.some(d=>d.id===id))return;mediaChartConfig[id]={...mediaChartConfig[id],type:e.target.value};saveMediaChartConfig();});
+  $("mediaCharts").addEventListener("click",e=>{const b=e.target.closest("[data-chart-width]");if(!b)return;const id=b.dataset.chartWidth;mediaChartConfig[id]={...mediaChartConfig[id],wide:!mediaChartConfig[id]?.wide};saveMediaChartConfig();});
+  $("resetCharts").addEventListener("click",()=>{mediaChartConfig={};saveMediaChartConfig();});
   function renderOverview() {
+    renderMediaCharts();
     const assets = state.assets;
     $("statTypes").textContent = assets.length;
     $("statUnits").textContent = assets.reduce((n,a) => n + Number(a.quantity),0);
@@ -495,6 +588,7 @@
   function editPurchase(id) {
     const p = state.purchases.find(x => x.id === id);
     if (!p) return;
+    if(isPurchaseFolder(p)){openFolder("purchase",p.id);return;}
     $("purchaseModalTitle").textContent = "Editar compra";
     $("purchaseId").value = p.id; parentOptions("purchase",p.id,p.parentId); $("purchaseName").value = p.name; $("purchasePriority").value = p.priority;
     $("purchaseQuantity").value = p.quantity; $("purchaseValue").value = p.value;
@@ -657,8 +751,8 @@
   );
 
   $("appVersion").textContent = "v" + APP_VERSION;
-  $("addAssetButton").addEventListener("click",() => { resetAssetForm(); openModal("assetModal"); });
-  $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); openModal("purchaseModal"); });
+  $("addAssetButton").addEventListener("click",() => { resetAssetForm(); if(currentFolder("asset"))$("assetParent").value=activeFolder.asset; openModal("assetModal"); });
+  $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); if(currentFolder("purchase"))$("purchaseParent").value=activeFolder.purchase; openModal("purchaseModal"); });
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
