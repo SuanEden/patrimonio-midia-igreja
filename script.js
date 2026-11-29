@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.5.5";
+  const APP_VERSION = "1.6.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -462,7 +462,53 @@
       button.setAttribute("aria-pressed", String(active));
     });
   }
+
+  // Native SVG and CSS conic gradients: adapted from Atlas FinanceCharts.tsx.
+  const mediaChartDefinitions=[
+    {id:"budget",title:"Investimento por categoria",type:"donut",currency:true},
+    {id:"condition",title:"Conservação dos equipamentos",type:"bar",currency:false},
+    {id:"progress",title:"Andamento das compras",type:"donut",currency:false},
+    {id:"priority",title:"Prioridade das compras",type:"bar",currency:false},
+    {id:"identification",title:"Identificação patrimonial",type:"donut",currency:false}
+  ];
+  const mediaChartColors=["#786be0","#21866c","#477ed0","#d28a35","#bf5368","#36a9a2","#9d78cf","#728da0"];
+  const mediaChartKey="midia-charts-v1";
+  let mediaChartConfig={};
+  try{mediaChartConfig=JSON.parse(localStorage.getItem(mediaChartKey)||"{}")||{};}catch{}
+  function chartRows(id){
+    const products=purchaseProducts();
+    const group=(list,key,value)=>{const map=new Map();for(const item of list){const k=key(item);map.set(k,(map.get(k)||0)+value(item));}return [...map].map(([label,value])=>({label,value}));};
+    if(id==="budget")return group(products,p=>parentOf(state.purchases,p)?.name||"Compras independentes",p=>Math.round(Number(p.value)*100)*Number(p.quantity)).map(r=>({...r,value:r.value/100})).sort((a,b)=>b.value-a.value);
+    if(id==="condition")return ["Bom","Regular","Danificado","Em manutenção","Não informado"].map((label,i)=>({label:label==="Não informado"?"Não avaliado":label,value:state.assets.filter(a=>(a.condition||"Não informado")===label).reduce((n,a)=>n+Number(a.quantity),0),color:["#21866c","#d28a35","#bf5368","#477ed0","#728da0"][i]}));
+    if(id==="progress")return [{label:"Pendentes",value:products.filter(p=>p.status!=="Comprado").length,color:"#d28a35"},{label:"Adquiridos",value:products.filter(p=>p.status==="Comprado").length,color:"#21866c"}];
+    if(id==="priority")return ["Alta","Média","Baixa"].map((label,i)=>({label,value:products.filter(p=>(p.priority||"Média")===label).length,color:["#bf5368","#d28a35","#477ed0"][i]}));
+    return [{label:"Com patrimônio",value:state.assets.filter(a=>String(a.patrimony||"").trim()).length,color:"#21866c"},{label:"Sem patrimônio",value:state.assets.filter(a=>!String(a.patrimony||"").trim()).length,color:"#d28a35"}];
+  }
+  function mediaChartVisual(rows,type,currency,title){
+    const fmt=n=>currency?money(n):Number(n).toLocaleString("pt-BR");
+    const data=rows.map((r,i)=>({...r,value:Math.max(0,Number(r.value)||0),color:r.color||mediaChartColors[i%mediaChartColors.length]}));
+    const total=data.reduce((a,r)=>a+r.value,0);
+    const legend='<div class="media-chart-legend">'+data.map(r=>'<div><i style="background:'+r.color+'"></i><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(fmt(r.value))+'</strong></div>').join("")+'</div>';
+    if(!total)return '<p class="media-chart-empty">Nenhum valor disponível.</p>'+legend;
+    if(type==="donut"||type==="pie"){
+      let offset=0;const stops=data.filter(r=>r.value>0).map(r=>{const start=offset;offset+=r.value/total*100;return r.color+" "+start+"% "+offset+"%";});
+      return '<div class="media-circular-layout"><div class="media-donut '+(type==="pie"?"media-pie":"")+'" style="background:conic-gradient('+stops.join(",")+')" role="img" aria-label="'+escapeHTML(data.map(r=>r.label+": "+fmt(r.value)).join("; "))+'">'+(type==="donut"?'<div><small>Total</small><strong>'+escapeHTML(fmt(total))+'</strong></div>':'')+'</div>'+legend+'</div>';
+    }
+    // SVG bars, scales and exact-value tooltips as in Atlas, adapted to long labels.
+    const max=Math.max(...data.map(r=>r.value),1),height=data.length*45+30;
+    const bars=data.map((r,i)=>{const y=12+i*45,w=r.value/max*325;return '<g><text x="10" y="'+(y+12)+'" font-size="13" fill="currentColor">'+escapeHTML(r.label.length>29?r.label.slice(0,28)+"…":r.label)+'</text><rect x="10" y="'+(y+19)+'" width="325" height="12" rx="5" fill="var(--surface-3)"/><rect x="10" y="'+(y+19)+'" width="'+w+'" height="12" rx="5" fill="'+r.color+'"><title>'+escapeHTML(r.label+": "+fmt(r.value))+'</title></rect><text x="345" y="'+(y+29)+'" font-size="13" fill="currentColor">'+escapeHTML(fmt(r.value))+'</text></g>';}).join("");
+    return '<svg class="media-chart-svg" viewBox="0 0 460 '+height+'" role="img" aria-label="'+escapeHTML(title)+'">'+bars+'</svg>';
+  }
+  function renderMediaCharts(){
+    const board=$("mediaCharts");if(!board)return;
+    board.innerHTML=mediaChartDefinitions.map(d=>{const rows=chartRows(d.id),cfg=mediaChartConfig[d.id]||{},type=["bar","donut","pie"].includes(cfg.type)?cfg.type:d.type;return '<article class="panel media-chart-card '+(cfg.wide?"media-chart-wide":"")+'"><header><div><span class="eyebrow">ANÁLISE</span><h3>'+escapeHTML(d.title)+'</h3></div><div class="media-chart-tools"><select aria-label="Tipo de gráfico de '+escapeHTML(d.title)+'" data-chart-type="'+d.id+'">'+[["bar","Barras"],["donut","Rosca"],["pie","Pizza"]].map(([v,n])=>'<option value="'+v+'"'+(type===v?" selected":"")+'>'+n+'</option>').join("")+'</select><button type="button" class="icon-button" data-chart-width="'+d.id+'" aria-label="Alternar largura do gráfico" title="Alternar largura">↔</button></div></header>'+mediaChartVisual(rows,type,d.currency,d.title)+'<details class="media-chart-details"><summary>Ver valores detalhados</summary><div>'+rows.map(r=>'<div><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(d.currency?money(r.value):String(r.value))+'</strong></div>').join("")+'</div></details></article>';}).join("");
+  }
+  function saveMediaChartConfig(){try{localStorage.setItem(mediaChartKey,JSON.stringify(mediaChartConfig));}catch{}renderMediaCharts();}
+  $("mediaCharts").addEventListener("change",e=>{const id=e.target.dataset.chartType;if(!mediaChartDefinitions.some(d=>d.id===id))return;mediaChartConfig[id]={...mediaChartConfig[id],type:e.target.value};saveMediaChartConfig();});
+  $("mediaCharts").addEventListener("click",e=>{const b=e.target.closest("[data-chart-width]");if(!b)return;const id=b.dataset.chartWidth;mediaChartConfig[id]={...mediaChartConfig[id],wide:!mediaChartConfig[id]?.wide};saveMediaChartConfig();});
+  $("resetCharts").addEventListener("click",()=>{mediaChartConfig={};saveMediaChartConfig();});
   function renderOverview() {
+    renderMediaCharts();
     const assets = state.assets;
     $("statTypes").textContent = assets.length;
     $("statUnits").textContent = assets.reduce((n,a) => n + Number(a.quantity),0);
