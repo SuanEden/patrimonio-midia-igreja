@@ -1,6 +1,6 @@
 // Backend do inventário e plano de compras — sincronizado pelo GitHub Actions.
 const SPREADSHEET_NAME='Patrimônio da Mídia';
-const PROP_KEY='PATRIMONIO_SPREADSHEET_ID';
+const SPREADSHEET_ID='1t4sq9QJ-I9REYP5O_jXXSul_pJV7ZFTsrswuz2-KviI';
 const SHEETS={
  assets:{name:'Patrimônios',headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações']},
  purchases:{name:'Compras',headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações']}
@@ -10,7 +10,7 @@ function doGet(e){
  let result;
  try{
   if(p.action==='save'){
-   const data=JSON.parse(decodeURIComponent(p.data||''));
+   const data=JSON.parse(p.data||'');
    saveState_(data);
    result={ok:true,savedAt:new Date().toISOString()};
   }else result={ok:true,state:readState_()};
@@ -44,11 +44,17 @@ function readState_(){
  };
 }
 function getSpreadsheet_(){
- const props=PropertiesService.getScriptProperties();let id=props.getProperty(PROP_KEY),ss=null;
- if(id){try{ss=SpreadsheetApp.openById(id);}catch(err){ss=null;}}
- if(!ss){ss=SpreadsheetApp.create(SPREADSHEET_NAME);props.setProperty(PROP_KEY,ss.getId());}
- Object.keys(SHEETS).forEach(k=>{const spec=SHEETS[k];let sh=ss.getSheetByName(spec.name);if(!sh)sh=ss.insertSheet(spec.name);if(sh.getLastRow()===0){sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);sh.setFrozenRows(1);sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');}});
- const first=ss.getSheets()[0];if(['Página1','Sheet1'].includes(first.getName())&&ss.getSheets().length>1)ss.deleteSheet(first);
+ const ss=SpreadsheetApp.openById(SPREADSHEET_ID);
+ Object.keys(SHEETS).forEach(k=>{
+  const spec=SHEETS[k];
+  let sh=ss.getSheetByName(spec.name);
+  if(!sh)sh=ss.insertSheet(spec.name);
+  if(sh.getLastRow()===0){
+   sh.getRange(1,1,1,spec.headers.length).setValues([spec.headers]);
+   sh.setFrozenRows(1);
+   sh.getRange(1,1,1,spec.headers.length).setFontWeight('bold');
+  }
+ });
  return ss;
 }
 function writeSheet_(ss,spec,rows){
