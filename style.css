@@ -805,3 +805,117 @@ html[data-theme="dark"] .open-link.is-disabled{opacity:.45}
     width: 100%;
   }
 }
+
+
+/* Refinamento visual Atlas + Nexo — tabelas e cartões responsivos */
+:root{
+  --table-border:#dce5eb;
+  --table-head:#edf3f6;
+  --table-hover:#f4f8fa;
+  --table-accent:#07536d;
+  --table-accent-soft:#e9f3f6;
+}
+.table-panel{
+  border:1px solid var(--table-border);
+  border-radius:12px;
+  box-shadow:0 5px 20px rgba(15,42,60,.055);
+  background:#fff;
+}
+.table-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+.table-scroll table{width:100%;border-collapse:separate;border-spacing:0;min-width:790px}
+.table-panel thead{background:var(--table-head)}
+.table-panel th{
+  position:sticky;top:0;z-index:1;
+  padding:15px 14px;
+  color:#49616e;font-size:9px;font-weight:800;letter-spacing:.85px;
+  border-bottom:1px solid #d9e3e9;
+}
+.table-panel td{
+  padding:13px 14px;vertical-align:middle;
+  color:#314957;font-size:11px;line-height:1.45;
+  border-bottom:1px solid #edf1f3;
+}
+.table-panel tbody tr{transition:background .16s ease}
+.table-panel tbody tr:hover{background:var(--table-hover)}
+.table-panel tbody tr:last-child td{border-bottom:0}
+.table-panel .asset-name,.table-panel .money{color:#064d66;font-weight:700}
+.table-panel .category-tag{display:inline-flex;align-items:center;border-radius:6px;padding:6px 9px;background:#edf3f6;color:#49616e;font-weight:600}
+.table-panel .condition-badge,.table-panel .priority-badge,.table-panel .status-badge{font-weight:700;padding:6px 10px}
+.table-panel .row-actions{align-items:center;justify-content:flex-end;gap:6px}
+.table-panel .icon-button{width:34px;height:34px;border-radius:8px;background:#fff}
+.table-panel .icon-button:hover{background:#f2f7f9;border-color:#9bb9c6}
+.table-panel .delete-button:hover{background:#fff4f2}
+.table-panel .inline-field,.table-panel .patrimony-input{min-height:36px;border-radius:7px}
+.table-panel .link-editor{display:flex;align-items:center;gap:7px;min-width:150px}
+.table-panel .open-link{display:inline-flex;align-items:center;justify-content:center;border-radius:7px;padding:8px 10px;font-size:10px;font-weight:700}
+.table-empty{padding:38px 20px;font-size:12px;line-height:1.6}
+.table-note{display:flex;align-items:flex-start;gap:6px;line-height:1.6}
+.toolbar{gap:10px}
+.search-box,.toolbar select{border-radius:8px;min-height:42px}
+.search-box:focus-within{border-color:#79a8b8;box-shadow:0 0 0 3px rgba(7,83,109,.09)}
+.purchase-summary{border-radius:12px;box-shadow:0 8px 22px rgba(0,48,70,.10)}
+.page-heading-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.primary-button{min-height:42px;border-radius:8px}
+@media(max-width:760px){
+  .table-panel{border:0;background:transparent;box-shadow:none}
+  .table-scroll{overflow:visible}
+  .table-panel tbody{gap:11px}
+  .table-panel tr{
+    border:1px solid #d7e3e9;
+    border-radius:13px;
+    padding:15px;
+    gap:13px 12px;
+    box-shadow:0 3px 12px rgba(15,42,60,.045);
+  }
+  .table-panel tr:active{background:#f8fbfc}
+  .table-panel td{font-size:13px;line-height:1.45}
+  .table-panel td:before{
+    color:#6a7e88;font-size:9px;letter-spacing:.65px;
+    text-transform:uppercase;font-weight:800;margin-bottom:6px;
+  }
+  #view-inventory td:nth-child(2),#view-purchases td:nth-child(2){padding-bottom:2px}
+  #view-inventory td:nth-child(2) .asset-name,
+  #view-purchases td:nth-child(2) .asset-name,
+  #view-purchases td:nth-child(2) strong{font-size:15px;line-height:1.35}
+  #view-inventory td:nth-child(1),#view-inventory td:nth-child(4),
+  #view-purchases td:nth-child(3),#view-purchases td:nth-child(4),
+  #view-purchases td:nth-child(5){background:#f6f9fa;border-radius:9px;padding:10px}
+  #view-inventory td:nth-child(1):before{content:"Patrimônio"}
+  #view-inventory td:nth-child(2):before{content:"Equipamento"}
+  #view-inventory td:nth-child(3):before{content:"Categoria"}
+  #view-inventory td:nth-child(4):before{content:"Quantidade"}
+  #view-inventory td:nth-child(5):before{content:"Conservação"}
+  #view-inventory td:nth-child(6):before{content:"Link / referência"}
+  #view-inventory td:nth-child(7):before{content:"Ações"}
+  #view-purchases td:nth-child(1):before{content:"Prioridade"}
+  #view-purchases td:nth-child(2):before{content:"Item / descrição"}
+  #view-purchases td:nth-child(3):before{content:"Quantidade"}
+  #view-purchases td:nth-child(4):before{content:"Valor unitário"}
+  #view-purchases td:nth-child(5):before{content:"Total previsto"}
+  #view-purchases td:nth-child(6):before{content:"Situação"}
+  #view-purchases td:nth-child(7):before{content:"Link do produto"}
+  #view-purchases td:nth-child(8):before{content:"Ações"}
+  .table-panel td:last-child{justify-content:flex-end}
+  .table-panel .row-actions{width:100%;justify-content:flex-end}
+  .table-panel .inline-field,.table-panel .patrimony-input,
+  .table-panel .qty-input,.table-panel .money-input,
+  .table-panel .url-field,.table-panel .name-field,
+  .table-panel .priority-field{min-height:44px;font-size:15px}
+  .table-panel .link-editor{width:100%;min-width:0}
+  .table-panel .link-editor input{min-width:0;flex:1}
+  .table-panel .open-link{min-height:42px}
+  .toolbar{gap:8px}
+  .toolbar .search-box{flex:1 1 100%;max-width:none}
+  .toolbar select{flex:1 1 calc(50% - 8px);width:auto;max-width:none}
+  .result-count{flex:1 1 100%;text-align:right}
+  .page-heading-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+  .page-heading-actions .primary-button{width:100%;min-width:0;font-size:12px;padding:10px 8px}
+  .purchase-summary{box-shadow:0 5px 16px rgba(0,48,70,.09)}
+}
+@media(max-width:380px){
+  .main{padding-left:10px;padding-right:10px}
+  .table-panel tr{padding:12px;gap:11px 9px}
+  .table-panel td{font-size:12px}
+  .page-heading-actions{grid-template-columns:1fr}
+  .toolbar select{flex-basis:100%}
+}
