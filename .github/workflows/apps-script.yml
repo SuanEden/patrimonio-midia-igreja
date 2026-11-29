@@ -28,12 +28,18 @@ jobs:
           test -n "$CLASPRC_JSON"
           umask 077
           printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+      - name: Inspect current deployments
+        working-directory: apps-script
+        run: clasp deployments
       - name: Push source
         working-directory: apps-script
         run: clasp push --force
       - name: Publish web app deployment
         working-directory: apps-script
         run: clasp deploy -i "AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ" -d "Atualização automática"
+      - name: Inspect deployments after publish
+        working-directory: apps-script
+        run: clasp deployments
       - name: Remove credentials
         if: always()
         run: rm -f "$HOME/.clasprc.json"
