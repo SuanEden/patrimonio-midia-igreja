@@ -513,22 +513,38 @@ tbody tr:hover{background:var(--surface-2)}
 
 /* A tabela do inventário mantém espaço real para cada campo.
    Em telas estreitas, o contêiner rola horizontalmente em vez de sobrepor inputs. */
-.inventory-table{width:100%;min-width:1070px;table-layout:fixed}
-.inventory-table .inventory-patrimony{width:145px}
-.inventory-table .inventory-equipment{width:240px}
-.inventory-table .inventory-category{width:165px}
-.inventory-table .inventory-quantity{width:80px}
-.inventory-table .inventory-condition{width:150px}
-.inventory-table .inventory-link{width:220px}
-.inventory-table .inventory-action{width:70px}
-.inventory-table td{overflow:hidden}
-.inventory-table .inline-field{min-width:0;max-width:100%;box-sizing:border-box}
-.inventory-table .name-field,.inventory-table .note-field{display:block;width:100%;min-width:0}
-.inventory-table .link-editor{min-width:0}
-.inventory-table .url-field{flex:1 1 auto;width:1%;min-width:0}
-.inventory-table .open-link{flex:0 0 auto}
+/* Inventário: mesma regra do plano de compras — tabela inteira no desktop. */
+.inventory-table{width:100%;min-width:0;table-layout:fixed}
+.inventory-table .inventory-patrimony{width:13%}
+.inventory-table .inventory-equipment{width:25%}
+.inventory-table .inventory-category{width:15%}
+.inventory-table .inventory-quantity{width:7%}
+.inventory-table .inventory-condition{width:13%}
+.inventory-table .inventory-link{width:20%}
+.inventory-table .inventory-action{width:7%}
+.inventory-table th,.inventory-table td{padding:8px 6px}
+.inventory-table th{font-size:8px;letter-spacing:.45px;white-space:normal;line-height:1.25}
+.inventory-table td{min-width:0;overflow:hidden}
+.inventory-table .inline-field{width:100%;min-width:0;max-width:100%;padding:7px 5px;font-size:9px;box-sizing:border-box}
+.inventory-table .inventory-name-cell{white-space:normal;overflow:hidden}
+.inventory-table .inventory-name-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;width:100%;min-width:0}
+.inventory-table .inventory-name-fields>.inline-field{display:block;width:100%;min-width:0;max-width:100%;margin:0;box-sizing:border-box}
+.inventory-table .inventory-name-fields>.note-field{font-size:8px;color:var(--muted)}
+.inventory-table .link-editor{display:grid;grid-template-columns:minmax(0,1fr) 46px;gap:4px;min-width:0}
+.inventory-table .url-field{width:100%;min-width:0}
+.inventory-table .open-link{min-width:0;padding:5px 3px;font-size:8px;white-space:nowrap}
+@media(min-width:761px){
+  .inventory-table-panel .table-scroll{overflow-x:hidden}
+}
+@media(max-width:1100px) and (min-width:761px){
+  .inventory-table th,.inventory-table td{padding:7px 4px}
+  .inventory-table .inline-field{padding:6px 4px;font-size:8px}
+  .inventory-table .link-editor{grid-template-columns:minmax(0,1fr) 40px;gap:3px}
+  .inventory-table .open-link{font-size:7px}
+}
 @media(max-width:760px){
-  .inventory-table{min-width:1070px}
+  .inventory-table{width:1070px;min-width:1070px}
+  .inventory-table-panel .table-scroll{overflow-x:auto}
 }
 
 /* Estrutura explícita para nome + observação: impede que o segundo campo
