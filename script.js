@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.6.0";
+  const APP_VERSION = "1.6.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -207,10 +207,25 @@
     if(!item)activeFolder[kind]="";
     return item||null;
   }
+  const inlineExpandedFolders=new Set();
+  function folderExpansionKey(kind,id){return kind+":"+id;}
+  function expandedFolderRows(list,rootRows,matchingRows,kind){
+    return rootRows.flatMap(item=>inlineExpandedFolders.has(folderExpansionKey(kind,item.id))
+      ? [item,...matchingRows.filter(x=>parentOf(list,x)?.id===item.id)] : [item]);
+  }
+  function inlineFolderTable(list,item,kind){
+    const children=list.filter(x=>parentOf(list,x)?.id===item.id);
+    if(!inlineExpandedFolders.has(folderExpansionKey(kind,item.id)))return "";
+    const purchase=kind==="purchase";
+    const heading=purchase?["Produto","Qtd.","Unitário","Total","Situação","Link","Editar"]:["Equipamento","Qtd.","Patrimônio","Conservação","Link","Editar"];
+    const rows=children.map(x=>'<tr><td><strong>'+escapeHTML(x.name)+'</strong>'+(purchase?'<small>'+escapeHTML(x.priority||"Média")+'</small>':'')+'</td><td>'+Number(x.quantity)+'</td>'+(purchase?'<td>'+money(x.value)+'</td><td>'+money(Number(x.quantity)*Number(x.value))+'</td><td>'+escapeHTML(x.status||"Pendente")+'</td>':'<td>'+escapeHTML(x.patrimony||"—")+'</td><td>'+escapeHTML(x.condition||"Não informado")+'</td>')+'<td>'+(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':'—')+'</td><td><button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button></td></tr>').join("");
+    return '<div class="inline-folder-detail"><div class="inline-folder-table-scroll"><table class="inline-folder-table"><thead><tr>'+heading.map(t=>'<th scope="col">'+t+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(!children.length?'<p>Nenhum subitem cadastrado.</p>':'')+'<div class="inline-folder-footer">'+(purchase?'<strong>Total: '+money(children.reduce((n,x)=>n+Number(x.quantity)*Number(x.value),0))+'</strong>':'')+'<button type="button" class="secondary-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'">Abrir pasta completa ↗</button></div></div>';
+  }
   function childrenPanel(list,item,kind){
     const children=list.filter(x=>parentOf(list,x)?.id===item.id);
     if(!children.length&&!(kind==="purchase"&&isPurchaseFolder(item)))return "";
-    return '<button type="button" class="folder-open-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'"><span aria-hidden="true">▰</span><span>'+ (kind==="purchase"?"Abrir pasta":"Abrir acessórios") +'</span><span class="folder-item-count">'+children.length+'</span><span aria-hidden="true">›</span></button>';
+    const expanded=inlineExpandedFolders.has(folderExpansionKey(kind,item.id));
+    return '<div class="folder-controls"><button type="button" class="folder-open-button" data-expand-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'" aria-expanded="'+expanded+'"><span aria-hidden="true">▰</span><span>'+ (expanded?"Recolher lista":kind==="purchase"?"Expandir produtos":"Expandir acessórios") +'</span><span class="folder-item-count">'+children.length+'</span><span aria-hidden="true">'+(expanded?"⌃":"⌄")+'</span></button><button type="button" class="icon-button folder-full-open" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'" aria-label="Abrir pasta completa" title="Abrir pasta completa">↗</button></div>';
   }
   function clearFolderFilters(kind){
     for(const id of kind==="asset"?["inventorySearch","categoryFilter","conditionFilter"]:["purchaseSearch","priorityFilter","purchaseStatusFilter"])$(id).value="";
@@ -239,6 +254,15 @@
     $(kind+"FolderInfo").textContent=list.length+" "+(kind==="asset"?"equipamentos":"produtos")+(kind==="purchase"?" · "+money(list.reduce((n,x)=>n+Number(x.quantity)*Number(x.value),0)):"");
   }
   document.addEventListener("click",e=>{
+    const expand=e.target.closest("[data-expand-folder]");
+    if(expand){
+      const kind=expand.dataset.folderKind,id=expand.dataset.expandFolder,key=folderExpansionKey(kind,id);
+      if(inlineExpandedFolders.has(key))inlineExpandedFolders.delete(key);else inlineExpandedFolders.add(key);
+      if(kind==="asset")renderInventory();else renderPurchases();
+      const target=[...document.querySelectorAll("[data-expand-folder]")].find(b=>b.dataset.expandFolder===id&&b.dataset.folderKind===kind&&b.offsetParent!==null);
+      if(target)target.focus({preventScroll:true});
+      return;
+    }
     const open=e.target.closest("[data-open-folder]");
     if(open){openFolder(open.dataset.folderKind,open.dataset.openFolder);return;}
     const back=e.target.closest("[data-folder-back]");
@@ -314,7 +338,7 @@
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
-    $("inventoryBody").innerHTML = (folder?rows:visibleRoots(rows,state.assets)).map(a => `
+    $("inventoryBody").innerHTML = (folder?rows:expandedFolderRows(state.assets,visibleRoots(rows,state.assets),rows,"asset")).map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
         <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
         <td class="inventory-name-cell"><div class="inventory-name-fields"><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento">${childrenPanel(state.assets,a,"asset")}</div></td>
@@ -344,7 +368,7 @@
       const items = visibleRoots(rows,state.assets).filter(a => normalized(a) === condition);
       const cards = items.map(a => '<article class="kanban-card inventory-kanban-card" draggable="true" data-inventory-card="' + escapeHTML(a.id) + '">' +
         '<div class="kanban-card-top"><span class="kanban-drag-handle inventory-drag-handle" title="Arrastar equipamento" aria-label="Arrastar equipamento">⠿</span><span class="inventory-category-label">' + escapeHTML(a.category) + '</span><button type="button" class="kanban-edit" data-inventory-edit="' + escapeHTML(a.id) + '" aria-label="Editar equipamento">✎</button></div>' +
-        '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') +
+        '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') + inlineFolderTable(state.assets,a,'asset') +
         (a.notes ? '<p class="kanban-note">' + escapeHTML(a.notes) + '</p>' : '') +
         '<div class="inventory-card-meta"><div><small>QUANTIDADE</small><strong>' + Number(a.quantity) + ' un.</strong></div><div><small>PATRIMÔNIO</small><strong>' + escapeHTML(a.patrimony || "Não informado") + '</strong></div></div>' +
         '<label class="inventory-condition-select">Conservação<select data-inventory-condition="' + escapeHTML(a.id) + '">' + inventoryConditions.map(v => '<option' + (v === normalized(a) ? ' selected' : '') + '>' + v + '</option>').join("") + '</select></label>' +
@@ -444,11 +468,11 @@
       (!query || (p.name + " " + (p.notes || "") + " " + (parentOf(state.purchases,p)?.name||"")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
-    $("purchasesBody").innerHTML = (folder?rows:visibleRoots(rows,state.purchases)).map(p => {
+    $("purchasesBody").innerHTML = (folder?rows:expandedFolderRows(state.purchases,visibleRoots(rows,state.purchases),rows,"purchase")).map(p => {
       const total = Number(p.quantity) * Number(p.value);
       if(isPurchaseFolder(p)){
         const items=folderProducts(p),done=items.filter(x=>x.status==="Comprado").length;
-        return `<tr data-purchase-row="${escapeHTML(p.id)}" class="purchase-folder-row"><td class="purchase-priority-cell" aria-label="Pasta organizacional">▰</td><td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome da pasta">${childrenPanel(state.purchases,p,"purchase")}</div></td><td>${items.length} itens</td><td>—</td><td class="money">${money(folderTotal(p))}</td><td>${done}/${items.length} adquiridos</td><td>—</td><td><button type="button" class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir pasta e manter produtos" aria-label="Excluir pasta">×</button></td><td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${items.length} produtos · ${money(folderTotal(p))}</small></span><span>⌄</span></button></td></tr>`;
+        return `<tr data-purchase-row="${escapeHTML(p.id)}" class="purchase-folder-row ${inlineExpandedFolders.has(folderExpansionKey("purchase",p.id))?"folder-is-expanded":""}"><td class="purchase-priority-cell" aria-label="Pasta organizacional">▰</td><td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome da pasta">${childrenPanel(state.purchases,p,"purchase")}</div></td><td>${items.length} itens</td><td>—</td><td class="money">${money(folderTotal(p))}</td><td>${done}/${items.length} adquiridos</td><td>—</td><td><button type="button" class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir pasta e manter produtos" aria-label="Excluir pasta">×</button></td><td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${items.length} produtos · ${money(folderTotal(p))}</small></span><span>⌄</span></button><button type="button" class="folder-mobile-expand secondary-button" data-expand-folder="${escapeHTML(p.id)}" data-folder-kind="purchase" aria-expanded="${inlineExpandedFolders.has(folderExpansionKey("purchase",p.id))}">${inlineExpandedFolders.has(folderExpansionKey("purchase",p.id))?"Recolher lista ⌃":"Expandir lista ⌄"}</button></td></tr>`;
       }
       return `<tr data-purchase-row="${escapeHTML(p.id)}" class="${parentOf(state.purchases,p)?"subitem-row":""}">
         <td class="purchase-priority-cell">${priorityControl(p)}</td>
@@ -482,11 +506,11 @@
     const pending = roots.filter(p => isPurchaseFolder(p)?!folderDone(p):p.status !== "Comprado");
     const purchased = roots.filter(p => isPurchaseFolder(p)?folderDone(p):p.status === "Comprado");
     const renderCard = p => {
-      if(isPurchaseFolder(p))return '<article class="kanban-card purchase-folder-card"><h3>▰ '+escapeHTML(p.name)+'</h3><p class="kanban-note">'+folderProducts(p).length+' produtos · '+money(folderTotal(p))+'</p>'+childrenPanel(state.purchases,p,"purchase")+'</article>';
+      if(isPurchaseFolder(p))return '<article class="kanban-card purchase-folder-card"><h3>▰ '+escapeHTML(p.name)+'</h3><p class="kanban-note">'+folderProducts(p).length+' produtos · '+money(folderTotal(p))+'</p>'+childrenPanel(state.purchases,p,"purchase")+inlineFolderTable(state.purchases,p,"purchase")+'</article>';
       const total = Number(p.quantity) * Number(p.value);
       return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
         "<div class=\"kanban-card-top\"><span class=\"kanban-drag-handle\" aria-label=\"Arrastar cartão\" title=\"Arraste para mover\">⠿</span><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
-        "<h3>" + escapeHTML(p.name) + "</h3>" + hierarchyLabel(state.purchases,p) + childrenPanel(state.purchases,p,"purchase") +
+        "<h3>" + escapeHTML(p.name) + "</h3>" + hierarchyLabel(state.purchases,p) + childrenPanel(state.purchases,p,"purchase") + inlineFolderTable(state.purchases,p,"purchase") +
         (p.notes ? "<p class=\"kanban-note\">" + escapeHTML(p.notes) + "</p>" : "") +
         "<div class=\"kanban-card-values\"><div><small>QUANTIDADE</small><strong>" + Number(p.quantity) + " <em>un.</em></strong></div><div><small>VALOR UNITÁRIO</small><strong>" + money(p.value) + "</strong></div><div class=\"kanban-total\"><small>TOTAL</small><strong>" + money(total) + "</strong></div></div>" +
         "<div class=\"kanban-card-footer\"><label class=\"kanban-status-label\"><span>Situação</span><select data-kanban-status=\"" + escapeHTML(p.id) + "\" aria-label=\"Situação de " + escapeHTML(p.name) + "\"><option " + (p.status !== "Comprado" ? "selected" : "") + ">Pendente</option><option " + (p.status === "Comprado" ? "selected" : "") + ">Comprado</option></select></label>" +
