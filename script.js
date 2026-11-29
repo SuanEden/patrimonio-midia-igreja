@@ -305,6 +305,7 @@
     $("assetId").value = a.id; $("assetName").value = a.name; $("assetCategory").value = a.category;
     $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
     $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
+    $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes);
     openModal("assetModal");
   }
   function editPurchase(id) {
@@ -314,6 +315,8 @@
     $("purchaseId").value = p.id; $("purchaseName").value = p.name; $("purchasePriority").value = p.priority;
     $("purchaseQuantity").value = p.quantity; $("purchaseValue").value = p.value;
     $("purchaseStatus").value = p.status; $("purchaseUrl").value = p.url || ""; $("purchaseNotes").value = p.notes || "";
+    $("purchaseModal").querySelector(".optional-fields").open = Boolean(p.url || p.notes);
+    updatePurchaseLiveTotal();
     openModal("purchaseModal");
   }
   function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
