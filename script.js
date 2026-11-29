@@ -587,7 +587,8 @@
     let order = [];
     try { order = JSON.parse(localStorage.getItem(PURCHASE_ORDER_KEY) || "[]"); } catch (error) { order = []; }
     order = order.filter(itemId => itemId !== id);
-    const destinationIds = state.purchases.filter(item => item.status === destination && item.id !== id).map(item => item.id);
+    const destinationIds = order.filter(itemId => itemId !== id && state.purchases.some(item => item.id === itemId && item.status === destination));
+    state.purchases.filter(item => item.status === destination && item.id !== id).forEach(item => { if (!destinationIds.includes(item.id)) destinationIds.push(item.id); });
     const targetIndex = targetId ? destinationIds.indexOf(targetId) : -1;
     if (targetIndex >= 0) destinationIds.splice(targetIndex, 0, id);
     else destinationIds.push(id);
@@ -600,7 +601,7 @@
   $("purchaseKanban").addEventListener("pointerdown", e => {
     const handle = e.target.closest(".kanban-drag-handle");
     const card = e.target.closest("[data-kanban-card]");
-    if (!handle || !card || e.button > 0) return;
+    if (!handle || !card || e.button > 0 || e.pointerType !== "touch") return;
     pointerDrag = {id:card.dataset.kanbanCard,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false,ghost:null};
     e.preventDefault();
   });
