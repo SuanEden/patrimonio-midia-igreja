@@ -256,7 +256,7 @@
     const renderCard = p => {
       const total = Number(p.quantity) * Number(p.value);
       return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
-        "<div class=\"kanban-card-top\"><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
+        "<div class=\"kanban-card-top\"><span class=\"kanban-drag-handle\" aria-label=\"Arrastar cartão\" title=\"Arraste para mover\">⠿</span><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
         "<h3>" + escapeHTML(p.name) + "</h3>" +
         (p.notes ? "<p class=\"kanban-note\">" + escapeHTML(p.notes) + "</p>" : "") +
         "<div class=\"kanban-card-values\"><div><small>QUANTIDADE</small><strong>" + Number(p.quantity) + " <em>un.</em></strong></div><div><small>VALOR UNITÁRIO</small><strong>" + money(p.value) + "</strong></div><div class=\"kanban-total\"><small>TOTAL</small><strong>" + money(total) + "</strong></div></div>" +
