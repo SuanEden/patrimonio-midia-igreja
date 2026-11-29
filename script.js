@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.8.4";
+  const APP_VERSION = "1.9.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -66,63 +66,76 @@
   let syncTimer;
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
-  function refreshSystem(){if(qrSaving||pendingQr||unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
+  function refreshSystem(){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}if(syncRunning){showToast("Aguarde o envio atual; as demais alterações ficam na fila.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));persistJournal().then(()=>location.replace(url.href)).catch(markSyncFault);}
   $("appVersion").addEventListener("click",refreshSystem);
-  function saveState() {
-    unsynced=true;editSerial++;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      document.querySelector(".save-state").innerHTML = cloudReady
-        ? "<i></i> Salvo neste dispositivo"
-        : "<i></i> Salvo localmente · aguardando nuvem";
-      clearTimeout(syncTimer);
-      if (cloudReady) syncTimer = setTimeout(syncToCloud, 700);
-    } catch (error) {
-      showToast("Não foi possível salvar. Exporte um backup e libere espaço no navegador.");
-      console.error(error);
-    }
+  const SYNC_DB="midia-sync-v190";
+  let syncQueue=[],syncBase=null,syncPersist=Promise.resolve(),syncInitialized=false,syncFault="",syncAttempts=0,syncRunning=false;
+  const clone=v=>JSON.parse(JSON.stringify(v));
+  const canonical=(v)=>JSON.stringify(v??null);
+  let syncDbPromise=null;
+  function syncDb(){if(!syncDbPromise)syncDbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open(SYNC_DB,1);r.onupgradeneeded=()=>r.result.createObjectStore("data");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});return syncDbPromise;}
+  async function dbRead(){const db=await syncDb();return new Promise((resolve,reject)=>{const t=db.transaction("data","readonly"),r=t.objectStore("data").get("journal");r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+  function persistJournal(){
+    const snapshot=clone({queue:syncQueue,base:syncBase,local:state});
+    syncPersist=syncPersist.catch(()=>{}).then(async()=>{const db=await syncDb();await new Promise((resolve,reject)=>{const t=db.transaction("data","readwrite");t.objectStore("data").put(snapshot,"journal");t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error("Armazenamento cancelado"));});});
+    return syncPersist;
   }
-  function syncToCloud() {
-    if (!cloudReady) return;
-    if(savingCloud){syncTimer=setTimeout(syncToCloud,700);return;}
-    savingCloud=true;const sentSerial=editSerial;
-    const callback = "midiaSave_" + Date.now();
-    const tag = document.createElement("script");
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      delete window[callback];
-      tag.remove();
-    };
-    document.querySelector(".save-state").innerHTML = "<i></i> Salvando no Google Sheets…";
-    window[callback] = response => {
-      finish();
-      savingCloud=false;
-      if (response && response.ok) {
-        if(sentSerial===editSerial)unsynced=false;
-        document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
-      } else {
-        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
-        showToast("Falha ao salvar na planilha: " + (response && response.error ? response.error : "resposta inválida"));
+  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";}
+  function queueRetry(){clearTimeout(syncTimer);if(syncAttempts<5)syncTimer=setTimeout(syncToCloud,Math.min(60000,2000*Math.pow(2,syncAttempts)));}
+  function markSyncFault(error){syncFault=String(error?.message||error);syncAttempts++;syncIndicator();showToast("Falha na sincronização. Dados preservados localmente: "+syncFault);queueRetry();}
+  function diffRows(before,after){
+    const changes=[];
+    for(const kind of ["assets","purchases"]){
+      const old=new Map((before[kind]||[]).map(x=>[x.id,x])),next=new Map((after[kind]||[]).map(x=>[x.id,x]));
+      for(const [id,record] of next){const prev=old.get(id);if(canonical(prev)!==canonical(record))changes.push({kind,id,before:prev||null,after:clone(record)});}
+      for(const [id,record] of old)if(!next.has(id))changes.push({kind,id,before:clone(record),after:null});
+    }return changes;
+  }
+  function appendOperation(op){syncQueue.push(op);syncBase=clone(state);syncFault="";syncAttempts=0;syncIndicator();persistJournal().then(()=>{clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,150);}).catch(markSyncFault);}
+  function saveState(){
+    editSerial++;
+    if(!syncInitialized||!syncBase){showToast("Aguarde o carregamento inicial antes de salvar.");return;}
+    const changes=diffRows(syncBase,state);
+    if(changes.length)appendOperation({type:"patch",operation:uid(),changes});
+  }
+  async function postOperation(payload){
+    await fetch(API_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
+  }
+  async function syncToCloud(){
+    if(!syncInitialized||syncRunning||!syncQueue.length)return;
+    syncRunning=true;syncIndicator();
+    try{
+      await syncPersist;
+      while(syncQueue.length){
+        const op=syncQueue[0];
+        let result;
+        if(op.type==="photo"){
+          await postOperation({action:"uploadPhoto",id:op.id,old:op.old,operation:op.operation,image:op.image});
+          for(let i=0;i<8;i++){result=await requestCloudState({action:"photoStatus",id:op.id,operation:op.operation});if(result?.ok&&result.done)break;if(result?.error)throw Error(result.error);await new Promise(r=>setTimeout(r,1000));}
+          if(!result?.done)throw Error("Envio da foto ainda não confirmado.");
+          const remote=result.state.assets.find(a=>a.id===op.id);
+          if(!remote)throw Error("Equipamento não localizado após envio.");
+          // Rewrite queued references to the previous URL only when that photo was expected.
+          for(const later of syncQueue.slice(1)){
+            if(later.type==="photo"&&later.id===op.id&&later.old===op.old)later.old=remote.photoUrl;
+            if(later.type==="patch")for(const ch of later.changes)if(ch.kind==="assets"&&ch.id===op.id){if(ch.before?.photoUrl===op.old)ch.before.photoUrl=remote.photoUrl;if(ch.after?.photoUrl===op.old)ch.after.photoUrl=remote.photoUrl;}
+          }
+          const item=state.assets.find(a=>a.id===op.id);if(item&&item.photoUrl===op.old)item.photoUrl=remote.photoUrl;
+        }else{
+          await postOperation({action:"patchState",operation:op.operation,changes:op.changes});
+          for(let i=0;i<8;i++){result=await requestCloudState({action:"patchStatus",operation:op.operation});if(result?.ok&&result.done)break;if(result?.error)throw Error(result.error);await new Promise(r=>setTimeout(r,1000));}
+          if(!result?.done)throw Error("Gravação ainda não confirmada.");
+        }
+        syncQueue.shift();syncBase=clone(state);syncFault="";syncAttempts=0;cloudReady=true;
+        await persistJournal();
+        try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
+        syncIndicator();if(op.type==="photo")renderInventory();
       }
-    };
-    tag.id = callback;
-    tag.onerror = () => {
-      finish();savingCloud=false;
-      cloudReady = false;
-      document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
-      showToast("Não foi possível conectar ao Google Sheets. A alteração ficou salva somente neste dispositivo.");
-    };
-    const timeout = setTimeout(() => {
-      finish();savingCloud=false;
-      cloudReady = false;
-      document.querySelector(".save-state").innerHTML = "<i></i> Tempo esgotado ao conectar à nuvem";
-      showToast("A nuvem não respondeu. Os dados locais foram preservados.");
-    }, 15000);
-    tag.src = API_URL + "?action=save&data=" + encodeURIComponent(JSON.stringify(state)) + "&callback=" + callback;
-    document.head.appendChild(tag);
+    }catch(e){markSyncFault(e);}finally{syncRunning=false;syncIndicator();}
+  }
+  async function initializeJournal(){
+    try{const saved=await dbRead();if(saved?.queue?.length&&saved.local&&saved.base){syncQueue=saved.queue;state=saved.local;syncBase=saved.base;cloudReady=true;}else syncBase=clone(state);syncInitialized=true;syncIndicator();return true;}
+    catch(e){syncFault="Armazenamento local indisponível: "+e.message;syncIndicator();showToast(syncFault);return false;}
   }
   let cloudLoadPromise=null, cloudError="", cloudRetryTimer=null, cloudRetryCount=0;
   function requestCloudState(extra={}){
@@ -144,6 +157,7 @@
     });
   }
   function loadFromCloud(){
+    if(syncQueue.length){syncToCloud();return Promise.resolve(true);}
     if(cloudReady)return Promise.resolve(true);
     if(cloudLoadPromise)return cloudLoadPromise;
     if(unsynced){cloudError="Existem alterações locais pendentes. Exporte um backup antes de reconectar.";return Promise.resolve(false);}
@@ -155,7 +169,7 @@
         if(!response?.ok)throw new Error(response?.error||"Resposta inválida do servidor.");
         if(!Array.isArray(response.state?.assets)||!Array.isArray(response.state?.purchases))throw new Error("Formato de dados inválido.");
         if(unsynced)throw new Error("Alterações locais pendentes; não foi possível substituir os dados.");
-        state={assets:response.state.assets,purchases:response.state.purchases};
+        state={assets:response.state.assets,purchases:response.state.purchases};syncBase=clone(state);await persistJournal();
         cloudReady=true;cloudError="";cloudRetryCount=0;
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
         restoreRefreshFolder();render();
@@ -172,8 +186,8 @@
     })();
     return cloudLoadPromise;
   }
-  document.querySelector(".save-state").addEventListener("click",()=>{cloudRetryCount=0;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});});
-  window.addEventListener("online",()=>{cloudRetryCount=0;loadFromCloud();});
+  document.querySelector(".save-state").addEventListener("click",()=>{syncAttempts=0;syncFault="";if(syncQueue.length)syncToCloud();else{cloudRetryCount=0;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});}});
+  window.addEventListener("online",()=>{syncAttempts=0;cloudRetryCount=0;if(syncQueue.length)syncToCloud();else loadFromCloud();});
   function showToast(message) {
     const toast = $("toast");
     toast.textContent = message;
@@ -350,7 +364,8 @@
   function selectionBox(a){return '<label class="asset-selection"><input type="checkbox" data-select-asset="'+escapeHTML(a.id)+'" '+(selectedAssets.has(a.id)?"checked":"")+' aria-label="Selecionar '+escapeHTML(a.name)+'"><span>Selecionar</span></label>';}
   function selectionStatus(){const n=selectedAssets.size;$("scanPatrimony").textContent=n?"Escanear QR ("+n+")":"Escanear patrimônio";$("clearAssetSelection").hidden=!n;}
   function photoMarkup(a){
-    const url=safeUrl(a.photoUrl);
+    const local=syncQueue.slice().reverse().find(op=>op.type==="photo"&&op.id===a.id);
+    const url=local?.image||safeUrl(a.photoUrl);
     const driveRef=drivePhotoId(url);
     return '<div class="equipment-photo-frame'+(url?' has-photo':'')+'"><div class="equipment-photo-placeholder"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg><span>Sem foto</span></div>'+(url?'<img class="asset-photo" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(driveRef?"":url)+'" '+(driveRef?'data-drive-photo="'+escapeHTML(driveRef)+'"':"")+' alt="Foto de '+escapeHTML(a.name)+'">':'')+'</div>';
   }
@@ -763,23 +778,25 @@
     }finally{qrSaving=false;}
   }
   function transferScanned(code){
-    if(qrSaving||pendingQr)return false;
-    if(unsynced||savingCloud){$("scannerStatus").textContent="Aguarde a gravação das outras alterações antes de vincular.";return false;}
+    if(!syncInitialized){$("scannerStatus").textContent="Aguarde o armazenamento local.";return false;}
     const id=scanQueue[scanPosition],target=state.assets.find(x=>x.id===id),owner=assignedPatrimony(code);
     if(!target){$("scannerStatus").textContent="Item não encontrado. Cancele e selecione novamente.";return false;}
     if(scanUsed.has(code)){$("scannerStatus").textContent="Esta etiqueta já foi lida nesta sequência. Use outra.";return false;}
     if(owner&&owner.id!==id&&!confirm(code+" pertence a "+owner.name+". Transferir para "+target.name+"? O equipamento anterior ficará sem esse código.")){scanPaused=true;$("scannerStatus").textContent="Transferência cancelada."; $("scannerNext").hidden=false;return false;}
     if(target.patrimony&&normalizePatrimony(target.patrimony)!==code&&!confirm(target.name+" já possui "+target.patrimony+". Substituir por "+code+"?")){scanPaused=true;$("scannerStatus").textContent="Substituição cancelada."; $("scannerNext").hidden=false;return false;}
     scanPaused=true;
-    pendingQr={action:"linkQr",id,code,owner:owner?.id||"",old:normalizePatrimony(target.patrimony),quantity:Number(target.quantity),newId:uid()};
-    commitQr();return false;
+    if(owner&&owner.id!==id)owner.patrimony="";
+    if(Number(target.quantity)>1){target.quantity--;state.assets.push({...target,id:uid(),quantity:1,patrimony:code});}else target.patrimony=code;
+    scanUsed.add(code);selectedAssets.delete(id);saveState();render();scanPosition++;
+    if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Etiquetas vinculadas localmente; sincronização em segundo plano.");return true;}
+    $("scannerTitle").textContent=queueLabel();$("scannerStatus").textContent=code+" vinculado localmente. Retire a etiqueta anterior e clique em Continuar.";$("scannerNext").hidden=false;$("scannerManual").value="";return false;
   }
   $("scannerNext").addEventListener("click",()=>{scanPaused=false;$("scannerNext").hidden=true;$("scannerStatus").textContent=queueLabel()+" — escaneie a próxima etiqueta.";});
   function acceptScannedPatrimony(raw){
     if((scanPaused||qrSaving||pendingQr)&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
     if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
-    if(!cloudReady){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
+    if(!cloudReady&&!syncBase){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
     if(scannerMode==="queue")return transferScanned(code);
     const a=assignedPatrimony(code);
     if(scannerMode==="form"){
@@ -1045,8 +1062,8 @@
     const original=state.assets.find(a=>a.id===id);
     if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
     record.patrimony=normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
-    if(pendingPhoto){if(!original){showToast("Cadastre o equipamento primeiro e depois adicione a foto.");return;}if(!Object.keys(record).filter(k=>k!=="photoUrl").every(k=>String(record[k]??"")===String(original[k]??""))){showToast("Salve as outras alterações separadamente antes de enviar a foto.");return;}uploadEquipmentPhoto(original);return;}
-    if(original&&Object.keys(record).filter(k=>k!=="photoUrl").every(k=>String(record[k]??"")===String(original[k]??""))&&String(record.photoUrl||"")!==String(original.photoUrl||"")){saveEquipmentPhoto(record,original);return;}
+    if(pendingPhoto){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}const image=pendingPhoto,operation=photoUploadId||uid();record.photoUrl=original?.photoUrl||"";if(id)state.assets=state.assets.map(a=>a.id===id?record:a);else state.assets.push(record);saveState();appendOperation({type:"photo",id:record.id,old:record.photoUrl,operation,image});pendingPhoto="";photoUploadId="";render();closeModal("assetModal");showToast("Foto salva localmente. Envio ao Drive em segundo plano.");return;}
+    if(original&&String(record.photoUrl||"")!==String(original.photoUrl||"")){if(syncQueue.some(op=>op.type==="photo"&&op.id===id)){showToast("Aguarde o envio da foto anterior antes de trocar ou remover.");return;}}
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
   });
@@ -1377,6 +1394,5 @@
   }
   bindInventoryKanban();
   restoreRefreshView();
-  render();
-  loadFromCloud();
+  initializeJournal().then(ok=>{render();if(ok){if(syncQueue.length)syncToCloud();else loadFromCloud();}});
 })();
