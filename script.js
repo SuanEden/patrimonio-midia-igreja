@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.8.2";
+  const APP_VERSION = "1.8.3";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -349,7 +349,29 @@
   const selectedAssets=new Set();
   function selectionBox(a){return '<label class="asset-selection"><input type="checkbox" data-select-asset="'+escapeHTML(a.id)+'" '+(selectedAssets.has(a.id)?"checked":"")+' aria-label="Selecionar '+escapeHTML(a.name)+'"><span>Selecionar</span></label>';}
   function selectionStatus(){const n=selectedAssets.size;$("scanPatrimony").textContent=n?"Escanear QR ("+n+")":"Escanear patrimônio";$("clearAssetSelection").hidden=!n;}
-  function photoMarkup(a){const url=safeUrl(a.photoUrl);return url?'<img class="asset-photo" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(url)+'" alt="Foto de '+escapeHTML(a.name)+'">':"";}
+  function photoMarkup(a){
+    const url=safeUrl(a.photoUrl);
+    return '<div class="equipment-photo-frame'+(url?' has-photo':'')+'"><div class="equipment-photo-placeholder"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg><span>Sem foto</span></div>'+(url?'<img class="asset-photo" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(url)+'" alt="Foto de '+escapeHTML(a.name)+'">':'')+'</div>';
+  }
+  document.addEventListener("error",e=>{if(e.target.matches?.("img.asset-photo")){e.target.closest(".equipment-photo-frame")?.classList.remove("has-photo");e.target.hidden=true;}},true);
+  function updatePhotoPreview(){
+    const url=safeUrl($("assetPhotoUrl").value);
+    $("assetPhotoPreview").innerHTML=photoMarkup({name:$("assetName").value||"equipamento",photoUrl:url});
+    $("removeAssetPhoto").disabled=!$("assetPhotoUrl").value;
+    $("changeAssetPhoto").textContent=url?"Trocar foto":"Adicionar foto";
+  }
+  $("assetPhotoUrl").addEventListener("input",updatePhotoPreview);
+  $("removeAssetPhoto").addEventListener("click",()=>{$("assetPhotoUrl").value="";updatePhotoPreview();});
+  $("changeAssetPhoto").addEventListener("click",()=>{$("assetPhotoUrl").focus();$("assetPhotoUrl").select();});
+  function viewEquipment(id){
+    const a=state.assets.find(x=>x.id===id);if(!a)return;
+    $("patrimonyTitle").textContent=a.name;
+    $("patrimonyContent").innerHTML='<div class="patrimony-info">'+photoMarkup(a)+'<p>'+escapeHTML(a.category)+' · '+escapeHTML(a.condition||"Não informado")+'</p><p>Quantidade: '+Number(a.quantity)+'</p><p>Patrimônio: '+escapeHTML(a.patrimony||"Não informado")+'</p><p>'+escapeHTML(a.notes||"")+'</p></div>';
+    $("patrimonyActions").innerHTML='<button type="button" class="primary-button" data-edit-patrimony="'+escapeHTML(a.id)+'">Editar equipamento</button>';
+    openModal("patrimonyModal");
+  }
+  document.addEventListener("click",e=>{const btn=e.target.closest("[data-view-asset]");if(btn)viewEquipment(btn.dataset.viewAsset);});
+
   document.addEventListener("change",e=>{const el=e.target;if(!el.matches("[data-select-asset]"))return;const id=el.dataset.selectAsset;if(el.checked)selectedAssets.add(id);else selectedAssets.delete(id);document.querySelectorAll("[data-select-asset]").forEach(x=>{if(x.dataset.selectAsset===id)x.checked=el.checked;});selectionStatus();});
   $("clearAssetSelection").addEventListener("click",()=>{selectedAssets.clear();renderInventory();});
   function renderInventory() {
@@ -373,7 +395,7 @@
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir link</a></div></td>
-        <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="asset" data-subitem-id="${escapeHTML(a.id)}" title="Editar vínculo" aria-label="Editar equipamento">✎</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
+        <td><div class="row-actions"><button type="button" class="icon-button" data-view-asset="${escapeHTML(a.id)}" title="Ver equipamento" aria-label="Ver equipamento">◉</button><button type="button" class="icon-button" data-subitem-kind="asset" data-subitem-id="${escapeHTML(a.id)}" title="Editar vínculo" aria-label="Editar equipamento">✎</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}${state.assets.some(x=>parentOf(state.assets,x)?.id===a.id)?" · "+state.assets.filter(x=>parentOf(state.assets,x)?.id===a.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
     renderInventoryKanban(rows);
@@ -395,7 +417,7 @@
       const items = visibleRoots(rows,state.assets).filter(a => normalized(a) === condition);
       const cards = items.map(a => '<article class="kanban-card inventory-kanban-card" draggable="true" data-inventory-card="' + escapeHTML(a.id) + '">' +
         '<div class="kanban-card-top"><span class="kanban-drag-handle inventory-drag-handle" title="Arrastar equipamento" aria-label="Arrastar equipamento">⠿</span><span class="inventory-category-label">' + escapeHTML(a.category) + '</span><button type="button" class="kanban-edit" data-inventory-edit="' + escapeHTML(a.id) + '" aria-label="Editar equipamento">✎</button></div>' +
-        selectionBox(a) + photoMarkup(a) + '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') + inlineFolderTable(state.assets,a,'asset') +
+        selectionBox(a) + '<button type="button" class="equipment-photo-open" data-view-asset="'+escapeHTML(a.id)+'" aria-label="Ver equipamento">'+photoMarkup(a)+'</button>' + '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') + inlineFolderTable(state.assets,a,'asset') +
         (a.notes ? '<p class="kanban-note">' + escapeHTML(a.notes) + '</p>' : '') +
         '<div class="inventory-card-meta"><div><small>QUANTIDADE</small><strong>' + Number(a.quantity) + ' un.</strong></div><div><small>PATRIMÔNIO</small><strong>' + escapeHTML(a.patrimony || "Não informado") + '</strong></div></div>' +
         '<label class="inventory-condition-select">Conservação<select data-inventory-condition="' + escapeHTML(a.id) + '">' + inventoryConditions.map(v => '<option' + (v === normalized(a) ? ' selected' : '') + '>' + v + '</option>').join("") + '</select></label>' +
@@ -806,7 +828,7 @@
     if (!a) return;
     $("assetModalTitle").textContent = "Editar equipamento";
     $("assetId").value = a.id; parentOptions("asset",a.id,a.parentId); $("assetName").value = a.name; $("assetCategory").value = a.category;
-    $("assetPhotoUrl").value = a.photoUrl || ""; $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
+    $("assetPhotoUrl").value = a.photoUrl || ""; updatePhotoPreview(); $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
     $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
     $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes || a.photoUrl);
     openModal("assetModal");
@@ -823,7 +845,12 @@
     updatePurchaseLiveTotal();
     openModal("purchaseModal");
   }
-  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; parentOptions("asset",""); $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
+  async function saveEquipmentPhoto(record,original){
+    if(!cloudReady||unsynced||savingCloud||qrSaving||pendingQr){showToast("Sincronize as alterações pendentes antes de salvar a foto.");return;}
+    const button=$("assetForm").querySelector("button[type=submit]");button.disabled=true;savingCloud=true;
+    try{const response=await requestCloudState({action:"setPhoto",id:record.id,photo:record.photoUrl,old:original.photoUrl||""});if(!response?.ok||!Array.isArray(response.state?.assets))throw new Error(response?.error||"Resposta inválida.");state=response.state;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}render();closeModal("assetModal");showToast("Foto salva na planilha.");}catch(error){showToast("Não foi possível salvar a foto: "+error.message);}finally{savingCloud=false;button.disabled=false;}
+  }
+  function resetAssetForm() { $("assetForm").reset(); updatePhotoPreview(); $("assetId").value = ""; parentOptions("asset",""); $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
   function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; parentOptions("purchase",""); $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; $("purchaseModal").querySelector(".optional-fields").open = false; updatePurchaseLiveTotal(); }
 
 
@@ -991,9 +1018,11 @@
     const id = $("assetId").value;
     const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),photoUrl:safeUrl($("assetPhotoUrl").value),parentId:$("assetParent").value};
     if (!record.name || !record.category || !Number.isInteger(record.quantity) || record.quantity < 1) return;
+    if($("assetPhotoUrl").value.trim()&&!record.photoUrl){showToast("Insira uma URL válida para a foto.");return;}
     const original=state.assets.find(a=>a.id===id);
     if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
     record.patrimony=normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
+    if(original&&Object.keys(record).filter(k=>k!=="photoUrl").every(k=>String(record[k]??"")===String(original[k]??""))&&String(record.photoUrl||"")!==String(original.photoUrl||"")){saveEquipmentPhoto(record,original);return;}
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
   });

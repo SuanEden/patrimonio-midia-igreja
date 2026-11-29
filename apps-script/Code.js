@@ -10,7 +10,9 @@ function doGet(e){
  let result;
  try{
   if(p.action==='health'){
-   const state=readState_();result={ok:true,apiVersion:'1.8.2',assets:state.assets.length,purchases:state.purchases.length};
+   const state=readState_();result={ok:true,apiVersion:'1.8.3',assets:state.assets.length,purchases:state.purchases.length};
+  }else if(p.action==='setPhoto'){
+   result={ok:true,state:setPhoto_(p)};
   }else if(p.action==='linkQr'){
    result={ok:true,state:linkQr_(p)};
   }else if(p.action==='save'){
@@ -111,4 +113,11 @@ function linkQr_(p){
   sh.getRange(1,1,rows.length,rows[0].length).setValues(rows);SpreadsheetApp.flush();
   return readState_();
  }finally{lock.releaseLock();}
+}
+
+function setPhoto_(p){
+ const id=String(p.id||''),photo=String(p.photo||''),old=String(p.old||'');
+ if(!id||photo.length>600||photo&&!/^https?:\/\//i.test(photo))throw new Error('URL de foto inválida.');
+ const lock=LockService.getScriptLock();lock.waitLock(20000);
+ try{const ss=getSpreadsheet_(),sh=ss.getSheetByName(SHEETS.assets.name),rows=readSheet_(ss,SHEETS.assets),i=rows.findIndex(r=>String(r[0])===id);if(i<0)throw new Error('Equipamento não encontrado.');const current=String(rows[i][9]||'');if(current!==photo){if(current!==old)throw new Error('A foto mudou na planilha. Atualize antes de tentar novamente.');sh.getRange(1,10).setValue('URL da foto');sh.getRange(i+2,10).setValue(photo);SpreadsheetApp.flush();}return readState_();}finally{lock.releaseLock();}
 }
