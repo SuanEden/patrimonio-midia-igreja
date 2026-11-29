@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.7.0";
+  const APP_VERSION = "1.7.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -681,9 +681,68 @@
     if(b.id==="exportPatrimonyCsv")exportPatrimonyCsv();
     if(b.id==="printPatrimonyLabels")printPatrimonyLabels();
   });
+
+  let scannerStream=null,scannerGeneration=0,scannerMode="lookup",scannerFrame=0;
+  function stopScanner(){scannerGeneration++;cancelAnimationFrame(scannerFrame);if(scannerStream)scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null;$("scannerVideo").srcObject=null;}
+  function parseScannedPatrimony(raw){
+    let code=normalizePatrimony(raw);
+    try{const u=new URL(String(raw).trim()),base=new URL(patrimonyBase);if(u.origin!==base.origin||u.pathname!==base.pathname)return "";code=normalizePatrimony(u.searchParams.get("patrimonio"));}catch(_){}
+    return patrimonyCodes.includes(code)?code:"";
+  }
+  function acceptScannedPatrimony(raw){
+    const code=parseScannedPatrimony(raw);
+    if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
+    if(!cloudReady){$("scannerStatus").textContent="Aguarde a conexão com a planilha antes de consultar ou vincular.";return false;}
+    const a=assignedPatrimony(code);
+    if(scannerMode==="form"){
+      const id=$("assetId").value;
+      if(a&&a.id!==id){$("scannerStatus").textContent="Etiqueta já vinculada a "+a.name+". Escolha outra.";return false;}
+      const old=state.assets.find(x=>x.id===id);
+      if(old&&patrimonyCodes.includes(normalizePatrimony(old.patrimony))&&normalizePatrimony(old.patrimony)!==code){$("scannerStatus").textContent="Este equipamento já possui patrimônio permanente.";return false;}
+      if(Number($("assetQuantity").value)!==1){$("scannerStatus").textContent="Selecione uma única unidade. Para separar itens agrupados, use Escanear patrimônio no inventário e vincule a etiqueta disponível.";return false;}
+      $("assetPatrimony").value=code;
+      $("assetModal").querySelector(".optional-fields").open=true;
+      closeModal("scannerModal");showToast(code+" preenchido automaticamente. Salve o equipamento para vincular.");return true;
+    }
+    closeModal("scannerModal");showPatrimony(code);return true;
+  }
+  async function startScanner(mode){
+    stopScanner();const generation=scannerGeneration;scannerMode=mode;
+    $("scannerTitle").textContent=mode==="form"?"Escanear para vincular":"Escanear patrimônio";
+    $("scannerManual").value="";$("scannerStatus").textContent="Permita o acesso à câmera. Você também pode digitar o código.";
+    openModal("scannerModal");
+    if(!navigator.mediaDevices?.getUserMedia){$("scannerStatus").textContent="Câmera indisponível neste navegador. Digite o código ou cole o link.";return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+      if(generation!==scannerGeneration){stream.getTracks().forEach(t=>t.stop());return;}
+      scannerStream=stream;const video=$("scannerVideo");video.srcObject=stream;await video.play();
+      if(generation!==scannerGeneration)return;
+      let detector=null;try{if("BarcodeDetector" in window)detector=new window.BarcodeDetector({formats:["qr_code"]});}catch(_){}
+      const canvas=$("scannerCanvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});let last=0;
+      $("scannerStatus").textContent="Posicione o QR Code dentro da câmera.";
+      async function frame(now){
+        if(generation!==scannerGeneration)return;
+        if(video.readyState>=2&&now-last>180){
+          last=now;let raw="";
+          if(detector){try{raw=(await detector.detect(video))[0]?.rawValue||"";}catch(_){detector=null;}}
+          if(generation!==scannerGeneration)return;
+          if(!raw&&typeof window.jsQR==="function"&&ctx){const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}
+          if(raw&&acceptScannedPatrimony(raw))return;
+          if(!detector&&typeof window.jsQR!=="function")$("scannerStatus").textContent="Leitor indisponível. Digite o código ou cole o link.";
+        }
+        if(generation===scannerGeneration)scannerFrame=requestAnimationFrame(frame);
+      }
+      scannerFrame=requestAnimationFrame(frame);
+    }catch(_){if(generation===scannerGeneration){stopScanner();$("scannerStatus").textContent="Não foi possível abrir a câmera. Confira a permissão ou digite o código.";}}
+  }
+  $("scanPatrimony").addEventListener("click",()=>startScanner("lookup"));
+  $("scanAssetPatrimony").addEventListener("click",()=>startScanner("form"));
+  $("scannerSubmit").addEventListener("click",()=>acceptScannedPatrimony($("scannerManual").value));
+  $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
+  window.addEventListener("pagehide",stopScanner);
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
   function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField) window.setTimeout(() => firstField.focus(), 80); }
-  function closeModal(id) { $(id).classList.add("hidden"); document.body.style.overflow = ""; }
+  function closeModal(id) { if(id==="scannerModal")stopScanner(); $(id).classList.add("hidden"); document.body.style.overflow = document.querySelector(".modal-backdrop:not(.hidden)")?"hidden":""; }
   function editAsset(id) {
     const a = state.assets.find(x => x.id === id);
     if (!a) return;
