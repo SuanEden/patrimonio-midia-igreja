@@ -2,6 +2,7 @@
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
+  const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view";
   const APP_VERSION = "1.3.3";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
@@ -34,6 +35,8 @@
   }));
 
   let state = loadState();
+  let purchaseView = "table";
+  try { purchaseView = localStorage.getItem(PURCHASE_VIEW_KEY) === "kanban" ? "kanban" : "table"; } catch (error) { /* A preferência é opcional. */ }
   let toastTimer;
   const $ = (id) => document.getElementById(id);
   const money = (value) => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -236,8 +239,40 @@
     const total = state.purchases.reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
     $("purchaseTotal").textContent = money(total);
     $("purchaseCount").textContent = state.purchases.length;
-    $("highPriorityCount").textContent = state.purchases.filter(p => p.priority === "Alta" && p.status !== "Comprado").length;
+    $("highPriorityCount").textContent = state.purchases.filter(p => p.status !== "Comprado").length;
     $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
+    renderPurchaseKanban(rows);
+    applyPurchaseView();
+  }
+  function renderPurchaseKanban(rows) {
+    const pending = rows.filter(p => p.status !== "Comprado");
+    const purchased = rows.filter(p => p.status === "Comprado");
+    const renderCard = p => {
+      const total = Number(p.quantity) * Number(p.value);
+      return "<article class=\"kanban-card\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
+        "<div class=\"kanban-card-top\"><span class=\"priority-badge " + priorityClass(p.priority) + "\">" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\">✎</button></div>" +
+        "<h3>" + escapeHTML(p.name) + "</h3>" +
+        (p.notes ? "<p>" + escapeHTML(p.notes) + "</p>" : "") +
+        "<div class=\"kanban-card-meta\"><span>" + Number(p.quantity) + " un.</span><strong>" + money(total) + "</strong></div>" +
+        "<label class=\"kanban-status-label\">Situação<select data-kanban-status=\"" + escapeHTML(p.id) + "\" aria-label=\"Situação de " + escapeHTML(p.name) + "\"><option " + (p.status !== "Comprado" ? "selected" : "") + ">Pendente</option><option " + (p.status === "Comprado" ? "selected" : "") + ">Comprado</option></select></label>" +
+        (p.url ? "<a class=\"kanban-product-link\" href=\"" + escapeHTML(p.url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">↗ Abrir produto</a>" : "") +
+        "</article>";
+    };
+    $("purchaseKanban").innerHTML =
+      "<section class=\"kanban-column pending-column\"><header><div><span class=\"kanban-dot pending-dot\"></span><strong>Pendentes</strong></div><span class=\"kanban-count\">" + pending.length + "</span></header>" +
+      (pending.length ? pending.map(renderCard).join("") : "<p class=\"kanban-empty\">Nenhuma compra pendente.</p>") + "</section>" +
+      "<section class=\"kanban-column purchased-column\"><header><div><span class=\"kanban-dot purchased-dot\"></span><strong>Adquiridas</strong></div><span class=\"kanban-count\">" + purchased.length + "</span></header>" +
+      (purchased.length ? purchased.map(renderCard).join("") : "<p class=\"kanban-empty\">As compras concluídas aparecerão aqui.</p>") + "</section>";
+  }
+  function applyPurchaseView() {
+    const isKanban = purchaseView === "kanban";
+    $("purchaseTableView").hidden = isKanban;
+    $("purchaseKanbanView").hidden = !isKanban;
+    document.querySelectorAll("[data-purchase-view]").forEach(button => {
+      const active = button.dataset.purchaseView === purchaseView;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
   }
   function renderOverview() {
     const assets = state.assets;
@@ -520,8 +555,27 @@
   });
   $("purchasesBody").addEventListener("change",e => {
     const input = e.target.closest("[data-purchase-field]");
-    if (input) updateInlineField("purchase", input);
+    if (input) { updateInlineField("purchase", input); renderPurchases(); }
   });
+  $("purchaseKanban").addEventListener("change", e => {
+    const select = e.target.closest("[data-kanban-status]");
+    if (!select) return;
+    const purchase = state.purchases.find(item => item.id === select.dataset.kanbanStatus);
+    if (!purchase) return;
+    purchase.status = select.value;
+    saveState();
+    render();
+    showToast("Situação da compra atualizada.");
+  });
+  $("purchaseKanban").addEventListener("click", e => {
+    const edit = e.target.closest("[data-edit-purchase]");
+    if (edit) editPurchase(edit.dataset.editPurchase);
+  });
+  document.querySelectorAll("[data-purchase-view]").forEach(button => button.addEventListener("click", () => {
+    purchaseView = button.dataset.purchaseView === "kanban" ? "kanban" : "table";
+    try { localStorage.setItem(PURCHASE_VIEW_KEY, purchaseView); } catch (error) { /* Preferência opcional. */ }
+    applyPurchaseView();
+  }));
   $("inventoryBody").addEventListener("keydown",e => {
     if (e.key === "Enter" && e.target.matches("[data-asset-field]")) {
       e.preventDefault(); e.target.blur();
