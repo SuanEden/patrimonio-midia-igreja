@@ -534,7 +534,7 @@
       renderOverview();
       const total = state.purchases.reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
       $("purchaseTotal").textContent = money(total);
-      $("highPriorityCount").textContent = state.purchases.filter(p => p.priority === "Alta" && p.status !== "Comprado").length;
+      $("highPriorityCount").textContent = state.purchases.filter(p => p.status !== "Comprado").length;
       $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
     }
     if (field === "url") {
