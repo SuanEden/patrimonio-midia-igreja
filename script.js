@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.5.3";
+  const APP_VERSION = "1.5.4";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -332,7 +332,59 @@
     board.addEventListener("pointercancel", () => { touch=null; clear(); });
   }
   function priorityClass(priority) { return {"Alta":"high","Média":"medium","Baixa":"low"}[priority] || "medium"; }
+  const priorityValues=["Alta","Média","Baixa"];
+  function priorityIcon(value){
+    const path=value==="Alta"?"M6 15l6-6 6 6 M6 8l6-6 6 6":value==="Baixa"?"M6 9l6 6 6-6 M6 16l6 6 6-6":"M5 12h14";
+    return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+  }
+  function priorityControl(p){
+    const value=priorityValues.includes(p.priority)?p.priority:"Média";
+    return '<button type="button" class="priority-trigger priority-'+priorityClass(value)+'" data-priority-id="'+escapeHTML(p.id)+'" aria-label="Prioridade '+value+'. Alterar prioridade" aria-haspopup="true" aria-expanded="false" title="Prioridade '+value+'">'+priorityIcon(value)+'</button>';
+  }
+  let priorityMenu=null,priorityAnchor=null;
+  function closePriorityMenu(restore=false){
+    if(priorityMenu)priorityMenu.remove();
+    if(priorityAnchor){priorityAnchor.setAttribute("aria-expanded","false");if(restore&&priorityAnchor.isConnected)priorityAnchor.focus();}
+    priorityMenu=null;priorityAnchor=null;
+  }
+  function openPriorityMenu(button){
+    const id=button.dataset.priorityId;
+    const item=state.purchases.find(x=>x.id===id);
+    if(!item)return;
+    if(priorityAnchor===button){closePriorityMenu(true);return;}
+    closePriorityMenu();
+    priorityAnchor=button;button.setAttribute("aria-expanded","true");
+    const menu=document.createElement("div");
+    menu.className="priority-popup";
+    menu.setAttribute("role","group");menu.setAttribute("aria-label","Selecionar prioridade");
+    menu.innerHTML='<div class="priority-popup-title">Prioridade da compra</div>'+priorityValues.map(v=>'<button type="button" class="priority-choice priority-'+priorityClass(v)+'" data-priority-value="'+v+'" aria-pressed="'+String(item.priority===v)+'">'+priorityIcon(v)+'<span>'+v+'</span>'+(item.priority===v?'<span class="priority-selected" aria-hidden="true">✓</span>':'')+'</button>').join("");
+    document.body.appendChild(menu);priorityMenu=menu;
+    const r=button.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
+    menu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+"px";
+    menu.style.top=Math.max(8,r.bottom+h+8<=window.innerHeight?r.bottom+5:r.top-h-5)+"px";
+    menu.addEventListener("click",e=>{
+      const choice=e.target.closest("[data-priority-value]");
+      if(!choice)return;
+      const value=choice.dataset.priorityValue;
+      if(!priorityValues.includes(value))return;
+      closePriorityMenu();
+      if(item.priority!==value){item.priority=value;saveState();renderPurchases();renderOverview();showToast("Prioridade alterada para "+value+".");}
+      const next=[...document.querySelectorAll("[data-priority-id]")].find(b=>b.dataset.priorityId===id);
+      if(next&&next.getClientRects().length)next.focus();
+    });
+    (menu.querySelector('[aria-pressed="true"]')||menu.querySelector("button")).focus();
+  }
+  document.addEventListener("click",e=>{
+    const trigger=e.target.closest("[data-priority-id]");
+    if(trigger){openPriorityMenu(trigger);return;}
+    if(priorityMenu&&!priorityMenu.contains(e.target))closePriorityMenu();
+  });
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&priorityMenu){e.preventDefault();closePriorityMenu(true);}});
+  window.addEventListener("resize",()=>closePriorityMenu());
+  document.addEventListener("scroll",e=>{if(priorityMenu&&!priorityMenu.contains(e.target))closePriorityMenu();},true);
+
   function renderPurchases() {
+    closePriorityMenu();
     const query = $("purchaseSearch").value.trim().toLocaleLowerCase("pt-BR");
     const priority = $("priorityFilter").value;
     const status = $("purchaseStatusFilter").value;
@@ -343,7 +395,7 @@
     $("purchasesBody").innerHTML = visibleRoots(rows,state.purchases).map(p => {
       const total = Number(p.quantity) * Number(p.value);
       return `<tr data-purchase-row="${escapeHTML(p.id)}" class="${parentOf(state.purchases,p)?"subitem-row":""}">
-        <td><select class="inline-field priority-field" data-purchase-field="priority" data-id="${escapeHTML(p.id)}"><option ${p.priority==="Alta"?"selected":""}>Alta</option><option ${p.priority==="Média"?"selected":""}>Média</option><option ${p.priority==="Baixa"?"selected":""}>Baixa</option></select></td>
+        <td class="purchase-priority-cell">${priorityControl(p)}</td>
         <td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra">${childrenPanel(state.purchases,p,"purchase")}</div></td>
         <td><input class="inline-field qty-input" data-purchase-field="quantity" data-id="${escapeHTML(p.id)}" type="number" min="1" step="1" value="${Number(p.quantity)}" aria-label="Quantidade"></td>
         <td><input class="inline-field money-input" data-purchase-field="value" data-id="${escapeHTML(p.id)}" type="number" min="0" step="0.01" value="${Number(p.value)}" aria-label="Valor unitário em reais"></td>
@@ -410,8 +462,10 @@
     const conditions = ["Bom","Regular","Danificado","Em manutenção","Não informado"];
     const total = assets.reduce((n,a) => n + Number(a.quantity),0) || 1;
     $("conditionSummary").innerHTML = conditions.map(c => {
-      const count = assets.filter(a => a.condition === c).reduce((n,a) => n + Number(a.quantity),0);
-      return `<div class="condition-line"><span>${c}</span><div class="track"><span style="width:${Math.round(count/total*100)}%"></span></div><b>${count}</b></div>`;
+      const count = assets.filter(a => (a.condition || "Não informado") === c).reduce((n,a) => n + Number(a.quantity),0);
+      const label={"Bom":"Bom estado","Regular":"Estado regular","Danificado":"Danificado","Em manutenção":"Em manutenção","Não informado":"Não avaliado"}[c];
+      const style={"Bom":"good","Regular":"regular","Danificado":"damaged","Em manutenção":"maintenance","Não informado":"unrated"}[c];
+      return `<div class="condition-line condition-${style}"><span class="condition-name">${label}</span><div class="track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${count}"><span style="width:${Math.round(count/total*100)}%"></span></div><b>${count}</b></div>`;
     }).join("");
   }
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
