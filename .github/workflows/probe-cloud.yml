@@ -1,0 +1,36 @@
+name: Probe cloud API
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/probe-cloud.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request Apps Script JSONP endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL='https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec?callback=probe'
+          curl -sS -L --max-time 40 -D /tmp/headers -o /tmp/body -w 'HTTP_STATUS=%{http_code}\nFINAL_URL=%{url_effective}\nCONTENT_TYPE=%{content_type}\n' "$URL"
+          echo '--- RESPONSE HEADERS ---'
+          grep -iE '^(HTTP/|content-type:|location:|www-authenticate:)' /tmp/headers || true
+          echo '--- JSONP CHECK ---'
+          python - <<'PY'
+          import json, re
+          body = open('/tmp/body', encoding='utf-8', errors='replace').read()
+          match = re.fullmatch(r'\\s*probe\\((.*)\\);?\\s*', body, re.S)
+          if not match:
+              print('INVALID_JSONP')
+              print(body[:700])
+              raise SystemExit(1)
+          data = json.loads(match.group(1))
+          print('API_OK=', data.get('ok'))
+          print('API_ERROR=', data.get('error'))
+          state = data.get('state') or {}
+          print('ASSET_COUNT=', len(state.get('assets') or []))
+          print('PURCHASE_COUNT=', len(state.get('purchases') or []))
+          PY
