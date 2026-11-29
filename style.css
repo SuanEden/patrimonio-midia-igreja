@@ -530,3 +530,10 @@ tbody tr:hover{background:var(--surface-2)}
 @media(max-width:760px){
   .inventory-table{min-width:1070px}
 }
+
+/* Estrutura explícita para nome + observação: impede que o segundo campo
+   participe do fluxo horizontal da linha da tabela. */
+.inventory-table .inventory-name-cell{white-space:normal;overflow:hidden}
+.inventory-table .inventory-name-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;width:100%;min-width:0}
+.inventory-table .inventory-name-fields>.inline-field{display:block;width:100%;min-width:0;max-width:100%;margin:0;box-sizing:border-box}
+.inventory-table .inventory-name-fields>.note-field{font-size:9px}
