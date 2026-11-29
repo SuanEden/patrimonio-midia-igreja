@@ -20,6 +20,18 @@ A branch `migration/gas-html-service` prepara a migração. A versão publicada 
 - `apps-script/Client.html`: lógica de interface e sincronização.
 - `index.html`, `style.css`, `script.js`: versão web anterior, mantida durante a transição.
 
+## Acesso e publicação — uso individual
+
+Este sistema será utilizado somente pelo proprietário do projeto. Não haverá cadastro de operadores, perfis, convites ou uma camada adicional de autenticação dentro da aplicação.
+
+Na implantação do Google Apps Script Web App, usar:
+- **Executar como:** minha conta (proprietário do script).
+- **Quem tem acesso:** somente eu.
+
+Assim, a interface e as funções do servidor ficam restritas à conta Google proprietária. Não publicar como acesso público. O proprietário deve manter a planilha operacional na própria conta Google.
+
+A proteção permanece simples: acesso privado pelo Google, validação dos dados no backend, controle de revisão para evitar sobrescrita entre abas/dispositivos e backups existentes. Não adicionar uma estrutura de permissões multiusuário desnecessária.
+
 ## Proteção de dados
 
 A nova interface utiliza revisão otimista. Cada gravação informa a revisão que o dispositivo leu. Se outro dispositivo já tiver gravado uma revisão mais nova, o backend rejeita a gravação e devolve um conflito; ele não substitui silenciosamente os dados mais recentes.
