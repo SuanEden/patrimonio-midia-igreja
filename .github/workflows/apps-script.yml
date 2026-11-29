@@ -33,7 +33,25 @@ jobs:
         run: clasp push --force
       - name: Publish web app deployment
         working-directory: apps-script
-        run: clasp deploy -i "AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ" -d "Patrimônio da Mídia — API central 1.3.1"
+        run: clasp deploy -i "AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ" -d "Patrimônio da Mídia — API central 1.8.1"
+      - name: Verify public API and spreadsheet
+        run: |
+          node --input-type=module <<'JS'
+          const endpoint="https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
+          for(let i=0;i<5;i++){
+            try{
+              const url=new URL(endpoint);url.searchParams.set("action","health");url.searchParams.set("callback","midiaHealth");url.searchParams.set("_",Date.now().toString());
+              const response=await fetch(url,{signal:AbortSignal.timeout(30000)});
+              const body=await response.text();
+              const match=body.match(/^midiaHealth\((.*)\);$/s);
+              const data=match?JSON.parse(match[1]):null;
+              if(response.ok&&data?.ok&&data.apiVersion==="1.8.1"){console.log("API and sheet verified; assets:",data.assets,"purchase rows:",data.purchases);process.exit(0);}
+              console.error("Health check:",response.status,data?.error||"unexpected response");
+            }catch(e){console.error(e.message);}
+            await new Promise(r=>setTimeout(r,4000));
+          }
+          process.exit(1);
+          JS
       - name: Remove credentials
         if: always()
         run: rm -f "$HOME/.clasprc.json"
