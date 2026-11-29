@@ -1050,3 +1050,32 @@ html:not([data-theme="dark"]) .kanban-card-values .kanban-total strong{color:#07
 .kanban-card-values strong{font-variant-numeric:tabular-nums;letter-spacing:0}
 .kanban-card-values .kanban-total strong{white-space:nowrap}
 @media(max-width:760px){.kanban-drag-handle{width:34px;height:34px;font-size:21px}.kanban-card{touch-action:pan-y}.kanban-drag-ghost{max-width:calc(100vw - 40px)}}
+
+/* 1.3.7 — Kanban confortável em tablets e telas estreitas */
+@media (max-width: 920px) {
+  .purchase-kanban {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px;
+  }
+  .kanban-column {
+    min-width: 0;
+  }
+  .kanban-dropzone {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .kanban-empty {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 600px) {
+  .kanban-dropzone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .purchase-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .purchase-total {
+    grid-column: 1 / -1;
+  }
+}
