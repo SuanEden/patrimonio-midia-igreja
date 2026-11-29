@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.8.1";
+  const APP_VERSION = "1.8.2";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -66,7 +66,7 @@
   let syncTimer;
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
-  function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
+  function refreshSystem(){if(qrSaving||pendingQr||unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
   $("appVersion").addEventListener("click",refreshSystem);
   function saveState() {
     unsynced=true;editSerial++;
@@ -125,7 +125,7 @@
     document.head.appendChild(tag);
   }
   let cloudLoadPromise=null, cloudError="", cloudRetryTimer=null, cloudRetryCount=0;
-  function requestCloudState(){
+  function requestCloudState(extra={}){
     return new Promise((resolve,reject)=>{
       const callback="midiaCloud_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
       const tag=document.createElement("script");let done=false;
@@ -139,7 +139,7 @@
       tag.onerror=()=>finish(new Error("Não foi possível acessar o Apps Script."));
       tag.onload=()=>{if(!done)finish(new Error("O servidor não retornou o callback esperado. Confira a publicação e as permissões."));};
       const timeout=setTimeout(()=>finish(new Error("Tempo de resposta excedido (30 s).")),30000);
-      const url=new URL(API_URL);url.searchParams.set("callback",callback);url.searchParams.set("_",String(Date.now()));
+      const url=new URL(API_URL);url.searchParams.set("callback",callback);url.searchParams.set("_",String(Date.now()));Object.entries(extra).forEach(([key,value])=>url.searchParams.set(key,String(value)));
       tag.src=url.href;document.head.appendChild(tag);
     });
   }
@@ -708,21 +708,43 @@
   }
   let scanQueue=[],scanPosition=0,scanUsed=new Set(),scanPaused=false;
   function queueLabel(){const a=state.assets.find(x=>x.id===scanQueue[scanPosition]);return "Item "+(scanPosition+1)+" de "+scanQueue.length+" — "+(a?.name||"Item removido");}
+  let qrSaving=false, pendingQr=null;
+  async function commitQr(){
+    if(qrSaving||!pendingQr)return;
+    qrSaving=true;
+    const op=pendingQr;
+    $("scannerStatus").textContent="Gravando "+op.code+" na planilha…";
+    $("scannerNext").hidden=true;
+    try{
+      const response=await requestCloudState(op);
+      if(!response?.ok)throw new Error(response?.error||"Resposta inválida.");
+      if(!Array.isArray(response.state?.assets)||!Array.isArray(response.state?.purchases))throw new Error("Resposta sem confirmação dos dados.");
+      state=response.state;cloudReady=true;pendingQr=null;
+      try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
+      scanUsed.add(op.code);selectedAssets.delete(op.id);render();scanPosition++;
+      document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
+      if($("scannerModal").classList.contains("hidden")){showToast(op.code+" salvo na planilha.");return;}
+      if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Vinculação concluída: "+scanPosition+" etiquetas confirmadas.");return;}
+      scanPaused=true;$("scannerTitle").textContent=queueLabel();$("scannerStatus").textContent=op.code+" salvo na planilha. Retire a etiqueta anterior e clique em Continuar.";$("scannerNext").hidden=false;$("scannerManual").value="";
+    }catch(error){
+      scanPaused=true;$("scannerStatus").textContent="Não foi possível confirmar a gravação: "+error.message+". Clique em Reconectar para verificar/repetir a mesma operação.";
+    }finally{qrSaving=false;}
+  }
   function transferScanned(code){
+    if(qrSaving||pendingQr)return false;
+    if(unsynced||savingCloud){$("scannerStatus").textContent="Aguarde a gravação das outras alterações antes de vincular.";return false;}
     const id=scanQueue[scanPosition],target=state.assets.find(x=>x.id===id),owner=assignedPatrimony(code);
     if(!target){$("scannerStatus").textContent="Item não encontrado. Cancele e selecione novamente.";return false;}
     if(scanUsed.has(code)){$("scannerStatus").textContent="Esta etiqueta já foi lida nesta sequência. Use outra.";return false;}
-    if(owner&&owner.id!==id&&!confirm(code+" pertence a "+owner.name+". Transferir para "+target.name+"? O equipamento anterior ficará sem esse código.")){scanPaused=true;$("scannerStatus").textContent="Transferência cancelada. Aponte para outra etiqueta e clique em Continuar."; $("scannerNext").hidden=false;return false;}
-    if(target.patrimony&&normalizePatrimony(target.patrimony)!==code&&!confirm(target.name+" já possui "+target.patrimony+". Substituir por "+code+"? O código anterior ficará disponível.")){scanPaused=true;$("scannerStatus").textContent="Substituição cancelada."; $("scannerNext").hidden=false;return false;}
-    if(owner&&owner.id!==id)owner.patrimony="";
-    if(Number(target.quantity)>1){target.quantity=Number(target.quantity)-1;state.assets.push({...target,id:uid(),quantity:1,patrimony:code});}else target.patrimony=code;
-    scanUsed.add(code);selectedAssets.delete(id);saveState();render();scanPosition++;
-    if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Vinculação concluída: "+scanPosition+" etiquetas.");return true;}
-    scanPaused=true;$("scannerTitle").textContent=queueLabel();$("scannerStatus").textContent=code+" vinculado. Retire a etiqueta anterior da câmera e clique em Continuar.";$("scannerNext").hidden=false;$("scannerManual").value="";return false;
+    if(owner&&owner.id!==id&&!confirm(code+" pertence a "+owner.name+". Transferir para "+target.name+"? O equipamento anterior ficará sem esse código.")){scanPaused=true;$("scannerStatus").textContent="Transferência cancelada."; $("scannerNext").hidden=false;return false;}
+    if(target.patrimony&&normalizePatrimony(target.patrimony)!==code&&!confirm(target.name+" já possui "+target.patrimony+". Substituir por "+code+"?")){scanPaused=true;$("scannerStatus").textContent="Substituição cancelada."; $("scannerNext").hidden=false;return false;}
+    scanPaused=true;
+    pendingQr={action:"linkQr",id,code,owner:owner?.id||"",old:normalizePatrimony(target.patrimony),quantity:Number(target.quantity),newId:uid()};
+    commitQr();return false;
   }
   $("scannerNext").addEventListener("click",()=>{scanPaused=false;$("scannerNext").hidden=true;$("scannerStatus").textContent=queueLabel()+" — escaneie a próxima etiqueta.";});
   function acceptScannedPatrimony(raw){
-    if(scanPaused&&scannerMode==="queue")return false;
+    if((scanPaused||qrSaving||pendingQr)&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
     if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
     if(!cloudReady){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
@@ -770,9 +792,9 @@
       scannerFrame=requestAnimationFrame(frame);
     }catch(_){if(generation===scannerGeneration){stopScanner();$("scannerStatus").textContent="Não foi possível abrir a câmera. Confira a permissão ou digite o código.";}}
   }
-  $("scanPatrimony").addEventListener("click",()=>{scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
+  $("scanPatrimony").addEventListener("click",()=>{if(pendingQr){openModal("scannerModal");commitQr();return;}scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
   $("scanAssetPatrimony").addEventListener("click",()=>startScanner("form"));
-  $("scannerReconnect").addEventListener("click",async()=>{cloudRetryCount=0;$("scannerStatus").textContent="Reconectando…";const ok=await loadFromCloud();$("scannerStatus").textContent=ok?"Conectado. Escaneie ou confirme o código.":"Falha: "+cloudError;});
+  $("scannerReconnect").addEventListener("click",async()=>{if(pendingQr){await commitQr();return;}cloudRetryCount=0;$("scannerStatus").textContent="Reconectando…";const ok=await loadFromCloud();$("scannerStatus").textContent=ok?"Conectado. Escaneie ou confirme o código.":"Falha: "+cloudError;});
   $("scannerSubmit").addEventListener("click",()=>acceptScannedPatrimony($("scannerManual").value));
   $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
   window.addEventListener("pagehide",stopScanner);
