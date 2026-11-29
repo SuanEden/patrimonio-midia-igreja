@@ -510,3 +510,23 @@ tbody tr:hover{background:var(--surface-2)}
   .optional-fields summary span{max-width:44%}
   .purchase-live-total{padding:13px}
 }
+
+/* A tabela do inventário mantém espaço real para cada campo.
+   Em telas estreitas, o contêiner rola horizontalmente em vez de sobrepor inputs. */
+.inventory-table{width:100%;min-width:1070px;table-layout:fixed}
+.inventory-table .inventory-patrimony{width:145px}
+.inventory-table .inventory-equipment{width:240px}
+.inventory-table .inventory-category{width:165px}
+.inventory-table .inventory-quantity{width:80px}
+.inventory-table .inventory-condition{width:150px}
+.inventory-table .inventory-link{width:220px}
+.inventory-table .inventory-action{width:70px}
+.inventory-table td{overflow:hidden}
+.inventory-table .inline-field{min-width:0;max-width:100%;box-sizing:border-box}
+.inventory-table .name-field,.inventory-table .note-field{display:block;width:100%;min-width:0}
+.inventory-table .link-editor{min-width:0}
+.inventory-table .url-field{flex:1 1 auto;width:1%;min-width:0}
+.inventory-table .open-link{flex:0 0 auto}
+@media(max-width:760px){
+  .inventory-table{min-width:1070px}
+}
