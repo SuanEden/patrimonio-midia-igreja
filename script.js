@@ -2,7 +2,7 @@
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
-  const APP_VERSION = "1.2.2";
+  const APP_VERSION = "1.3.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyHoiJRWkPe5FIyWNsbHsXMKCxgaB6ebTNGH_8_EzAueBAIj8T2Z8ykNbbVNwWebiEWZQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
