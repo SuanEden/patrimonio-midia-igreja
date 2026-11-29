@@ -10,7 +10,9 @@ function doGet(e){
  let result;
  try{
   if(p.action==='health'){
-   const state=readState_();result={ok:true,apiVersion:'1.8.1',assets:state.assets.length,purchases:state.purchases.length};
+   const state=readState_();result={ok:true,apiVersion:'1.8.2',assets:state.assets.length,purchases:state.purchases.length};
+  }else if(p.action==='linkQr'){
+   result={ok:true,state:linkQr_(p)};
   }else if(p.action==='save'){
    const data=JSON.parse(p.data||'');
    saveState_(data);
@@ -87,3 +89,26 @@ function writeSheet_(ss,spec,rows){
 function readSheet_(ss,spec){const sh=ss.getSheetByName(spec.name);return !sh||sh.getLastRow()<2?[]:sh.getRange(2,1,sh.getLastRow()-1,spec.headers.length).getValues();}
 function jsonOutput_(v){return ContentService.createTextOutput(JSON.stringify(v)).setMimeType(ContentService.MimeType.JSON);}
 function testConnection(){const ss=getSpreadsheet_();Logger.log('Planilha: '+ss.getUrl());Logger.log('Abas: '+ss.getSheets().map(s=>s.getName()).join(', '));}
+
+function linkQr_(p){
+ const code=String(p.code||'').toUpperCase(),id=String(p.id||''),newId=String(p.newId||'');
+ if(!/^MID-(00[0-4][0-9]|0050)$/.test(code)||code==='MID-0000'||!id||!/^id-[a-z0-9]+$/.test(newId))throw new Error('Etiqueta ou identificador inválido.');
+ const lock=LockService.getScriptLock();lock.waitLock(20000);
+ try{
+  const state=readState_(),assets=state.assets;
+  const norm=v=>String(v||'').trim().toUpperCase();
+  const target=assets.find(a=>a.id===id),owner=assets.find(a=>norm(a.patrimony)===code);
+  // Idempotent retry after response loss, including split units.
+  if(owner&&(owner.id===newId||owner.id===id&&Number(owner.quantity)===1))return state;
+  if(!target)throw new Error('Equipamento não encontrado.');
+  if((owner?owner.id:'')!==String(p.owner||'')||norm(target.patrimony)!==norm(p.old)||Number(target.quantity)!==Number(p.quantity))throw new Error('O cadastro mudou na planilha. Cancele e atualize antes de tentar novamente.');
+  if(assets.some(a=>a.id===newId))throw new Error('Identificador já utilizado.');
+  if(owner&&owner.id!==id)owner.patrimony='';
+  if(Number(target.quantity)>1){target.quantity--;assets.push(Object.assign({},target,{id:newId,quantity:1,patrimony:code}));}else target.patrimony=code;
+  const ss=getSpreadsheet_(),sh=ss.getSheetByName(SHEETS.assets.name);
+  // Single range write, no clearing or rewriting purchases.
+  const rows=[SHEETS.assets.headers,...assets.map(a=>[a.id,a.name,a.category,a.quantity,a.patrimony||'',a.condition,a.url||'',a.notes||'',a.parentId||'',a.photoUrl||''])];
+  sh.getRange(1,1,rows.length,rows[0].length).setValues(rows);SpreadsheetApp.flush();
+  return readState_();
+ }finally{lock.releaseLock();}
+}
