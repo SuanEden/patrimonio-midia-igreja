@@ -1,6 +1,6 @@
 # Patrimônio da Mídia
 
-Sistema simples para organizar o inventário, a identificação patrimonial e o plano de compras dos equipamentos da equipe de mídia.
+Sistema para organizar o inventário, a identificação patrimonial e o plano de compras dos equipamentos da equipe de mídia.
 
 ## Estrutura
 
@@ -8,26 +8,23 @@ Sistema simples para organizar o inventário, a identificação patrimonial e o 
 - **Inventário:** cadastro dos equipamentos, quantidades, estado de conservação e número patrimonial editável diretamente na tabela.
 - **Plano de compras:** prioridade, quantidade, valor unitário estimado, total calculado e situação da compra.
 
-## Tecnologias
+## Arquitetura
 
-HTML, CSS e JavaScript puro. Os dados são salvos no `localStorage` do navegador, sem servidor ou banco de dados.
+- **Frontend:** HTML, CSS e JavaScript publicados pelo GitHub Pages.
+- **API:** Google Apps Script, implantado como aplicativo da Web.
+- **Banco de dados:** Google Sheets, com as abas `Patrimônios` e `Compras`.
+- **Armazenamento local:** cache e contingência do navegador; não é a base principal do sistema.
 
-## Publicação no GitHub Pages
+Celular e computador devem consultar a mesma planilha central. O frontend só deve habilitar gravações na nuvem depois de carregar os dados centrais com sucesso.
 
-1. Abra **Settings → Pages** no repositório.
-2. Em **Build and deployment**, selecione **Deploy from a branch**.
-3. Escolha a branch **main** e a pasta **/(root)**.
-4. Salve e aguarde a publicação.
-5. O endereço será `https://suaneden.github.io/patrimonio-midia-igreja/`.
+## Publicação
 
-## Importante sobre os dados
+O GitHub Pages publica o conteúdo da branch `main`, pasta raiz.
 
-O armazenamento local é específico do navegador e do dispositivo. Para preservar ou transferir os registros, use **Exportar backup** e guarde o arquivo JSON. Para continuar os mesmos dados em outro dispositivo, importe esse backup nele.
+O workflow `.github/workflows/apps-script.yml` publica o código do Apps Script e atualiza a implantação web existente, preservando o endereço público da API. O manifesto `apps-script/appsscript.json` define a execução como o proprietário e o acesso anônimo necessário para o frontend público.
 
-A lista inicial foi carregada com os itens e quantidades informados pela equipe. Os estados de conservação não informados foram marcados como **Não informado**; o estabilizador foi marcado como **Danificado**, conforme a descrição recebida.
+## Dados
 
-## Estrutura de arquivos
+Os estados de conservação não informados são marcados como **Não informado**. O estabilizador permanece marcado como **Danificado**, conforme a descrição recebida.
 
-- `index.html`
-- `style.css`
-- `script.js`
+Use **Exportar backup** para guardar uma cópia local dos dados. A importação substitui os dados do navegador e deve ser feita somente quando necessário.
