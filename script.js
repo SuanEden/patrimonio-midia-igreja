@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.4.7";
+  const APP_VERSION = "1.5.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -163,6 +163,42 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
   }
+  // A single-level hierarchy preserves independent records, quantities and values.
+  function parentOf(list, item) {
+    return list.find(x => x.id === item.parentId && x.id !== item.id && !x.parentId);
+  }
+  function hierarchyOrder(rows, list) {
+    const result=[];
+    const visible=new Set(rows.map(x=>x.id));
+    for(const item of rows){
+      const parent=parentOf(list,item);
+      if(parent && visible.has(parent.id))continue;
+      result.push(item,...rows.filter(x=>parentOf(list,x)?.id===item.id));
+    }
+    return result;
+  }
+  function parentOptions(kind,id,selected="") {
+    const list=kind==="asset"?state.assets:state.purchases;
+    const field=$(kind+"Parent");
+    const hasChildren=list.some(x=>x.parentId===id && id);
+    field.innerHTML='<option value="">Item independente</option>'+ (hasChildren?"":list.filter(x=>x.id!==id&&!parentOf(list,x)).map(x=>'<option value="'+escapeHTML(x.id)+'">'+escapeHTML(x.name)+'</option>').join(""));
+    field.value=selected||"";
+    field.disabled=Boolean(hasChildren);
+  }
+  function hierarchyLabel(list,item) {
+    const parent=parentOf(list,item);
+    return parent?'<small class="subitem-label">↳ '+escapeHTML(parent.name)+'</small>':"";
+  }
+  function childrenPanel(list,item,kind) {
+    const children=list.filter(x=>parentOf(list,x)?.id===item.id);
+    return children.length?'<details class="subitem-panel"><summary>'+children.length+' subitem(ns)</summary>'+children.map(x=>'<button type="button" class="subitem-edit" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'">↳ '+escapeHTML(x.name)+' · '+Number(x.quantity)+' un. · '+escapeHTML(kind==="asset"?(x.condition||"Não informado"):(x.status||"Pendente"))+(kind==="purchase"?" · "+money(Number(x.quantity)*Number(x.value)):"")+'</button>').join("")+'</details>':"";
+  }
+  document.addEventListener("click",e=>{
+    const button=e.target.closest("[data-subitem-id]");
+    if(!button)return;
+    if(button.dataset.subitemKind==="asset")editAsset(button.dataset.subitemId);
+    else editPurchase(button.dataset.subitemId);
+  });
   function categoryOptions() {
     const categories = [...new Set(state.assets.map(a => a.category).filter(Boolean))].sort();
     const select = $("categoryFilter");
@@ -203,15 +239,15 @@
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
-    $("inventoryBody").innerHTML = rows.map(a => `
-      <tr data-asset-row="${escapeHTML(a.id)}">
+    $("inventoryBody").innerHTML = hierarchyOrder(rows,state.assets).map(a => `
+      <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
         <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
-        <td class="inventory-name-cell"><div class="inventory-name-fields"><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento"></div></td>
+        <td class="inventory-name-cell"><div class="inventory-name-fields">${hierarchyLabel(state.assets,a)}${childrenPanel(state.assets,a,"asset")}<input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento"></div></td>
         <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
-        <td><div class="row-actions"><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
+        <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="asset" data-subitem-id="${escapeHTML(a.id)}" title="Editar vínculo" aria-label="Editar equipamento">✎</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
     renderInventoryKanban(rows);
@@ -230,10 +266,10 @@
   function renderInventoryKanban(rows) {
     const normalized = a => inventoryConditions.includes(a.condition) ? a.condition : "Não informado";
     $("inventoryKanban").innerHTML = inventoryConditions.map((condition,index) => {
-      const items = rows.filter(a => normalized(a) === condition);
+      const items = rows.filter(a => normalized(a) === condition && !rows.some(p=>p.id===parentOf(state.assets,a)?.id));
       const cards = items.map(a => '<article class="kanban-card inventory-kanban-card" draggable="true" data-inventory-card="' + escapeHTML(a.id) + '">' +
         '<div class="kanban-card-top"><span class="kanban-drag-handle inventory-drag-handle" title="Arrastar equipamento" aria-label="Arrastar equipamento">⠿</span><span class="inventory-category-label">' + escapeHTML(a.category) + '</span><button type="button" class="kanban-edit" data-inventory-edit="' + escapeHTML(a.id) + '" aria-label="Editar equipamento">✎</button></div>' +
-        '<h3>' + escapeHTML(a.name) + '</h3>' +
+        '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') +
         (a.notes ? '<p class="kanban-note">' + escapeHTML(a.notes) + '</p>' : '') +
         '<div class="inventory-card-meta"><div><small>QUANTIDADE</small><strong>' + Number(a.quantity) + ' un.</strong></div><div><small>PATRIMÔNIO</small><strong>' + escapeHTML(a.patrimony || "Não informado") + '</strong></div></div>' +
         '<label class="inventory-condition-select">Conservação<select data-inventory-condition="' + escapeHTML(a.id) + '">' + inventoryConditions.map(v => '<option' + (v === normalized(a) ? ' selected' : '') + '>' + v + '</option>').join("") + '</select></label>' +
@@ -280,17 +316,17 @@
       (!query || (p.name + " " + (p.notes || "")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
-    $("purchasesBody").innerHTML = rows.map(p => {
+    $("purchasesBody").innerHTML = hierarchyOrder(rows,state.purchases).map(p => {
       const total = Number(p.quantity) * Number(p.value);
-      return `<tr data-purchase-row="${escapeHTML(p.id)}">
+      return `<tr data-purchase-row="${escapeHTML(p.id)}" class="${parentOf(state.purchases,p)?"subitem-row":""}">
         <td><select class="inline-field priority-field" data-purchase-field="priority" data-id="${escapeHTML(p.id)}"><option ${p.priority==="Alta"?"selected":""}>Alta</option><option ${p.priority==="Média"?"selected":""}>Média</option><option ${p.priority==="Baixa"?"selected":""}>Baixa</option></select></td>
-        <td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra"></div></td>
+        <td class="purchase-item-cell"><div class="purchase-item-fields">${hierarchyLabel(state.purchases,p)}${childrenPanel(state.purchases,p,"purchase")}<input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra"></div></td>
         <td><input class="inline-field qty-input" data-purchase-field="quantity" data-id="${escapeHTML(p.id)}" type="number" min="1" step="1" value="${Number(p.quantity)}" aria-label="Quantidade"></td>
         <td><input class="inline-field money-input" data-purchase-field="value" data-id="${escapeHTML(p.id)}" type="number" min="0" step="0.01" value="${Number(p.value)}" aria-label="Valor unitário em reais"></td>
         <td class="money" data-purchase-total="${escapeHTML(p.id)}">${money(total)}</td>
         <td><select class="inline-field" data-purchase-field="status" data-id="${escapeHTML(p.id)}"><option ${p.status==="Pendente"?"selected":""}>Pendente</option><option ${p.status==="Comprado"?"selected":""}>Comprado</option></select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-purchase-field="url" data-id="${escapeHTML(p.id)}" type="url" value="${escapeHTML(p.url || "")}" placeholder="Colar link aqui"><a class="open-link ${p.url ? "" : "is-disabled"}" href="${p.url ? escapeHTML(p.url) : "#"}" target="_blank" rel="noopener noreferrer" ${p.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
-        <td><div class="row-actions"><button class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
+        <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="purchase" data-subitem-id="${escapeHTML(p.id)}" title="Editar vínculo" aria-label="Editar compra">✎</button><button class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${money(total)} · ${escapeHTML(p.priority)}</small></span><span>⌄</span></button></td></tr>`;
     }).join("");
     $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
@@ -309,13 +345,14 @@
     try { order = JSON.parse(localStorage.getItem(PURCHASE_ORDER_KEY) || "[]"); } catch (error) { order = []; }
     const orderIndex = new Map(order.map((id,index) => [id,index]));
     const ordered = [...rows].sort((a,b) => (orderIndex.get(a.id) ?? 999999) - (orderIndex.get(b.id) ?? 999999));
-    const pending = ordered.filter(p => p.status !== "Comprado");
-    const purchased = ordered.filter(p => p.status === "Comprado");
+    const roots=ordered.filter(p=>!ordered.some(x=>x.id===parentOf(state.purchases,p)?.id));
+    const pending = roots.filter(p => p.status !== "Comprado");
+    const purchased = roots.filter(p => p.status === "Comprado");
     const renderCard = p => {
       const total = Number(p.quantity) * Number(p.value);
       return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
         "<div class=\"kanban-card-top\"><span class=\"kanban-drag-handle\" aria-label=\"Arrastar cartão\" title=\"Arraste para mover\">⠿</span><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
-        "<h3>" + escapeHTML(p.name) + "</h3>" +
+        "<h3>" + escapeHTML(p.name) + "</h3>" + hierarchyLabel(state.purchases,p) + childrenPanel(state.purchases,p,"purchase") +
         (p.notes ? "<p class=\"kanban-note\">" + escapeHTML(p.notes) + "</p>" : "") +
         "<div class=\"kanban-card-values\"><div><small>QUANTIDADE</small><strong>" + Number(p.quantity) + " <em>un.</em></strong></div><div><small>VALOR UNITÁRIO</small><strong>" + money(p.value) + "</strong></div><div class=\"kanban-total\"><small>TOTAL</small><strong>" + money(total) + "</strong></div></div>" +
         "<div class=\"kanban-card-footer\"><label class=\"kanban-status-label\"><span>Situação</span><select data-kanban-status=\"" + escapeHTML(p.id) + "\" aria-label=\"Situação de " + escapeHTML(p.name) + "\"><option " + (p.status !== "Comprado" ? "selected" : "") + ">Pendente</option><option " + (p.status === "Comprado" ? "selected" : "") + ">Comprado</option></select></label>" +
@@ -360,7 +397,7 @@
     const a = state.assets.find(x => x.id === id);
     if (!a) return;
     $("assetModalTitle").textContent = "Editar equipamento";
-    $("assetId").value = a.id; $("assetName").value = a.name; $("assetCategory").value = a.category;
+    $("assetId").value = a.id; parentOptions("asset",a.id,a.parentId); $("assetName").value = a.name; $("assetCategory").value = a.category;
     $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
     $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
     $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes);
@@ -370,19 +407,19 @@
     const p = state.purchases.find(x => x.id === id);
     if (!p) return;
     $("purchaseModalTitle").textContent = "Editar compra";
-    $("purchaseId").value = p.id; $("purchaseName").value = p.name; $("purchasePriority").value = p.priority;
+    $("purchaseId").value = p.id; parentOptions("purchase",p.id,p.parentId); $("purchaseName").value = p.name; $("purchasePriority").value = p.priority;
     $("purchaseQuantity").value = p.quantity; $("purchaseValue").value = p.value;
     $("purchaseStatus").value = p.status; $("purchaseUrl").value = p.url || ""; $("purchaseNotes").value = p.notes || "";
     $("purchaseModal").querySelector(".optional-fields").open = Boolean(p.url || p.notes);
     updatePurchaseLiveTotal();
     openModal("purchaseModal");
   }
-  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
-  function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; $("purchaseModal").querySelector(".optional-fields").open = false; updatePurchaseLiveTotal(); }
+  function resetAssetForm() { $("assetForm").reset(); $("assetId").value = ""; parentOptions("asset",""); $("assetQuantity").value = 1; $("assetModalTitle").textContent = "Adicionar equipamento"; $("assetModal").querySelector(".optional-fields").open = false; }
+  function resetPurchaseForm() { $("purchaseForm").reset(); $("purchaseId").value = ""; parentOptions("purchase",""); $("purchaseQuantity").value = 1; $("purchasePriority").value = "Média"; $("purchaseStatus").value = "Pendente"; $("purchaseModalTitle").textContent = "Adicionar compra"; $("purchaseModal").querySelector(".optional-fields").open = false; updatePurchaseLiveTotal(); }
 
 
   function formatInventoryForWhatsApp() {
-    const assets = [...state.assets];
+    const assets = hierarchyOrder(state.assets,state.assets);
     const units = assets.reduce((sum, asset) => sum + Math.max(0, Number(asset.quantity) || 0), 0);
     const lines = [
       "*📦 INVENTÁRIO DA MÍDIA*",
@@ -391,7 +428,7 @@
     ];
     if (!assets.length) lines.push("Nenhum equipamento cadastrado.");
     assets.forEach((asset, index) => {
-      lines.push("", "*" + (index + 1) + ". " + (asset.name || "Equipamento sem nome") + "*");
+      lines.push("", "*" + (parentOf(state.assets,asset)?"↳ Subitem: ":(index+1)+". ") + (asset.name || "Equipamento sem nome") + "*");
       if (asset.category) lines.push("• Categoria: " + asset.category);
       lines.push("• Quantidade: " + (Number(asset.quantity) || 0));
       if (asset.patrimony) lines.push("• Patrimônio: " + asset.patrimony);
@@ -403,10 +440,10 @@
   }
 
   function formatPurchasesForWhatsApp() {
-    const purchases = [...state.purchases].sort((a, b) =>
+    const purchases = hierarchyOrder([...state.purchases].sort((a, b) =>
       ({"Alta":0,"Média":1,"Baixa":2}[a.priority] ?? 3) -
       ({"Alta":0,"Média":1,"Baixa":2}[b.priority] ?? 3)
-    );
+    ),state.purchases);
     const total = purchases.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.value) || 0), 0);
     const lines = [
       "*🛒 PLANO DE COMPRAS DA MÍDIA*",
@@ -417,7 +454,7 @@
     purchases.forEach((item, index) => {
       const quantity = Math.max(0, Number(item.quantity) || 0);
       const unit = Math.max(0, Number(item.value) || 0);
-      lines.push("", "*" + (index + 1) + ". " + (item.name || "Item sem nome") + "*");
+      lines.push("", "*" + (parentOf(state.purchases,item)?"↳ Subitem: ":(index+1)+". ") + (item.name || "Item sem nome") + "*");
       lines.push("• Prioridade: " + (item.priority || "Média"));
       lines.push("• Quantidade: " + quantity);
       lines.push("• Valor unitário: " + money(unit));
@@ -540,7 +577,7 @@
   $("assetForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("assetId").value;
-    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim()};
+    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),parentId:$("assetParent").value};
     if (!record.name || !record.category || !Number.isInteger(record.quantity) || record.quantity < 1) return;
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
@@ -554,7 +591,7 @@
   $("purchaseForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("purchaseId").value;
-    const record = {id:id || uid(),name:$("purchaseName").value.trim(),priority:$("purchasePriority").value,quantity:Math.max(1,Number($("purchaseQuantity").value)),value:Math.max(0,Number($("purchaseValue").value)),status:$("purchaseStatus").value,url:safeUrl($("purchaseUrl").value),notes:$("purchaseNotes").value.trim()};
+    const record = {id:id || uid(),name:$("purchaseName").value.trim(),priority:$("purchasePriority").value,quantity:Math.max(1,Number($("purchaseQuantity").value)),value:Math.max(0,Number($("purchaseValue").value)),status:$("purchaseStatus").value,url:safeUrl($("purchaseUrl").value),notes:$("purchaseNotes").value.trim(),parentId:$("purchaseParent").value};
     if (!record.name) return;
     if (id) state.purchases = state.purchases.map(p => p.id === id ? record : p); else state.purchases.push(record);
     saveState(); render(); closeModal("purchaseModal"); showToast(id ? "Compra atualizada." : "Compra adicionada.");
@@ -800,7 +837,7 @@
     if (del) {
       const asset = state.assets.find(a => a.id === del.dataset.deleteAsset);
       if (asset && confirm('Excluir "' + asset.name + '" do inventário?')) {
-        state.assets = state.assets.filter(a => a.id !== asset.id); saveState(); render(); showToast("Equipamento excluído.");
+        state.assets = state.assets.filter(a => a.id !== asset.id).map(a=>a.parentId===asset.id?{...a,parentId:""}:a); saveState(); render(); showToast("Equipamento excluído.");
       }
     }
   });
@@ -811,7 +848,7 @@
     if (del) {
       const purchase = state.purchases.find(p => p.id === del.dataset.deletePurchase);
       if (purchase && confirm('Excluir "' + purchase.name + '" do plano de compras?')) {
-        state.purchases = state.purchases.filter(p => p.id !== purchase.id); saveState(); render(); showToast("Compra removida.");
+        state.purchases = state.purchases.filter(p => p.id !== purchase.id).map(p=>p.parentId===purchase.id?{...p,parentId:""}:p); saveState(); render(); showToast("Compra removida.");
       }
     }
   });
