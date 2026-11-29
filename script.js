@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.6.1";
+  const APP_VERSION = "1.7.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -65,7 +65,11 @@
   }
   let syncTimer;
   let cloudReady = false;
+  let unsynced=false, savingCloud=false, editSerial=0;
+  function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
+  $("appVersion").addEventListener("click",refreshSystem);
   function saveState() {
+    unsynced=true;editSerial++;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       document.querySelector(".save-state").innerHTML = cloudReady
@@ -80,6 +84,8 @@
   }
   function syncToCloud() {
     if (!cloudReady) return;
+    if(savingCloud){syncTimer=setTimeout(syncToCloud,700);return;}
+    savingCloud=true;const sentSerial=editSerial;
     const callback = "midiaSave_" + Date.now();
     const tag = document.createElement("script");
     let finished = false;
@@ -93,7 +99,9 @@
     document.querySelector(".save-state").innerHTML = "<i></i> Salvando no Google Sheets…";
     window[callback] = response => {
       finish();
+      savingCloud=false;
       if (response && response.ok) {
+        if(sentSerial===editSerial)unsynced=false;
         document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
       } else {
         document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
@@ -102,13 +110,13 @@
     };
     tag.id = callback;
     tag.onerror = () => {
-      finish();
+      finish();savingCloud=false;
       cloudReady = false;
       document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
       showToast("Não foi possível conectar ao Google Sheets. A alteração ficou salva somente neste dispositivo.");
     };
     const timeout = setTimeout(() => {
-      finish();
+      finish();savingCloud=false;
       cloudReady = false;
       document.querySelector(".save-state").innerHTML = "<i></i> Tempo esgotado ao conectar à nuvem";
       showToast("A nuvem não respondeu. Os dados locais foram preservados.");
@@ -140,6 +148,7 @@
       cloudReady = true;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       render();
+      openPatrimonyFromUrl();
       document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
     };
     tag.id = callback;
@@ -286,6 +295,7 @@
     const kind=button.dataset.childKind;
     const list=kind==="asset"?state.assets:state.purchases;
     const item=list.find(x=>x.id===button.dataset.removeChild);
+    if(kind==="asset"&&item&&patrimonyCodes.includes(normalizePatrimony(item.patrimony))){showToast("Preserve o cadastro patrimonial identificado.");return;}
     if(!item||!parentOf(list,item)||!confirm('Excluir o subitem "'+item.name+'"?'))return;
     const remaining=list.filter(x=>x.id!==item.id);
     if(kind==="asset")state.assets=remaining;else state.purchases=remaining;
@@ -596,6 +606,81 @@
       return `<div class="condition-line condition-${style}"><span class="condition-name">${label}</span><div class="track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${count}"><span style="width:${Math.round(count/total*100)}%"></span></div><b>${count}</b></div>`;
     }).join("");
   }
+
+  const patrimonyCodes=Array.from({length:50},(_,i)=>"MID-"+String(i+1).padStart(4,"0"));
+  const patrimonyBase="https://suaneden.github.io/patrimonio-midia-igreja/";
+  const normalizePatrimony=v=>String(v||"").trim().toUpperCase();
+  const patrimonyLink=code=>patrimonyBase+"?patrimonio="+encodeURIComponent(code);
+  function assignedPatrimony(code){return state.assets.find(a=>normalizePatrimony(a.patrimony)===code);}
+  function validPatrimony(record){
+    const code=normalizePatrimony(record.patrimony);
+    if(!code)return true;
+    if(Number(record.quantity)!==1){showToast("Cada patrimônio identifica uma única unidade. Use Etiquetas QR para separar uma unidade.");return false;}
+    if(state.assets.some(a=>a.id!==record.id&&normalizePatrimony(a.patrimony)===code)){showToast("Número patrimonial já utilizado.");return false;}
+    return true;
+  }
+  function labelQr(target,code){
+    if(typeof window.QRCode!=="function"){target.textContent="QR Code indisponível. Recarregue com internet.";return;}
+    new window.QRCode(target,{text:patrimonyLink(code),width:112,height:112,colorDark:"#111111",colorLight:"#ffffff",correctLevel:window.QRCode.CorrectLevel.M});
+  }
+  function exportPatrimonyCsv(){
+    const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';
+    const lines=[["Patrimônio","Link QR Code","Equipamento"],...patrimonyCodes.map(code=>[code,patrimonyLink(code),assignedPatrimony(code)?.name||""])];
+    const blob=new Blob(["\ufeff"+lines.map(row=>row.map(quote).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="etiquetas-patrimoniais-MID-0001-0050.csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  }
+  function renderPatrimonyLabels(){
+    $("patrimonyTitle").textContent="Etiquetas QR · 50 patrimônios";
+    const used=patrimonyCodes.filter(code=>assignedPatrimony(code)).length;
+    $("patrimonyContent").innerHTML='<p>'+used+' vinculados · '+(50-used)+' disponíveis. Associe cada etiqueta à unidade física correta.</p><div class="patrimony-label-grid">'+patrimonyCodes.map(code=>{const a=assignedPatrimony(code);return '<button type="button" class="patrimony-label-button" data-patrimony-code="'+code+'"><strong>'+code+'</strong><span>'+escapeHTML(a?a.name:"Disponível")+'</span></button>';}).join("")+'</div>';
+    $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="exportPatrimonyCsv">Exportar 50 links (CSV)</button><button type="button" class="primary-button" id="printPatrimonyLabels">Imprimir etiquetas</button>';
+  }
+  function showPatrimony(code){
+    if(!patrimonyCodes.includes(code))return;
+    const a=assignedPatrimony(code);
+    $("patrimonyTitle").textContent=code;
+    const available=state.assets.filter(x=>!String(x.patrimony||"").trim()&&Number(x.quantity)>0);
+    $("patrimonyContent").innerHTML='<div class="patrimony-qr-label"><div class="patrimony-qr" id="singlePatrimonyQr"></div><strong>'+code+'</strong><small>DEPARTAMENTO DE MÍDIA</small></div><a class="folder-item-link" href="'+escapeHTML(patrimonyLink(code))+'">Link permanente</a>'+(a?'<div class="patrimony-info"><h3>'+escapeHTML(a.name)+'</h3><p>'+escapeHTML(a.category)+' · '+escapeHTML(a.condition||"Não informado")+'</p><p>'+escapeHTML(a.notes||"")+'</p></div>':'<p>Etiqueta disponível, ainda não associada.</p><label>Associar a uma unidade<select id="patrimonyAssetSelect"><option value="">Escolher equipamento</option>'+available.map(x=>'<option value="'+escapeHTML(x.id)+'">'+escapeHTML(x.name)+' ('+Number(x.quantity)+' disponíveis)</option>').join("")+'</select></label>');
+    $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="backPatrimonyLabels">Ver todas</button>'+(a?'<button type="button" class="primary-button" data-edit-patrimony="'+escapeHTML(a.id)+'">Editar equipamento</button>':'<button type="button" class="primary-button" data-assign-patrimony="'+code+'">Vincular etiqueta</button>');
+    if(typeof window.QRCode==="function")labelQr($("singlePatrimonyQr"),code);else window.addEventListener("load",()=>{const target=$("singlePatrimonyQr");if(target&&$("patrimonyTitle").textContent===code)labelQr(target,code);},{once:true});
+    openModal("patrimonyModal");
+  }
+  function openPatrimonyFromUrl(){
+    const code=normalizePatrimony(new URLSearchParams(location.search).get("patrimonio"));
+    if(patrimonyCodes.includes(code))showPatrimony(code);
+  }
+  function assignPatrimony(code,id){
+    if(!cloudReady){showToast("Conecte à planilha antes de vincular etiquetas.");return;}
+    const a=state.assets.find(x=>x.id===id);
+    if(!a||a.patrimony||assignedPatrimony(code)||!patrimonyCodes.includes(code))return;
+    if(!confirm("Vincular "+code+" permanentemente a uma unidade de "+a.name+"?"))return;
+    if(Number(a.quantity)>1){
+      a.quantity=Number(a.quantity)-1;
+      state.assets.push({...a,id:uid(),quantity:1,patrimony:code});
+    }else a.patrimony=code;
+    saveState();render();showPatrimony(code);
+  }
+  function printPatrimonyLabels(){
+    if(typeof window.QRCode!=="function"){showToast("Biblioteca QR indisponível.");return;}
+    const old=$("patrimonyPrintSheet");if(old)old.remove();
+    const sheet=document.createElement("div");sheet.id="patrimonyPrintSheet";
+    for(const code of patrimonyCodes){
+      const label=document.createElement("div");label.className="print-patrimony-label";
+      const qr=document.createElement("div");label.append(qr);
+      const info=document.createElement("div");info.innerHTML="<small>ASSEMBLEIA DE DEUS<br>DEPARTAMENTO DE MÍDIA</small><strong>"+code+"</strong>";label.append(info);sheet.append(label);labelQr(qr,code);
+    }
+    document.body.append(sheet);window.print();sheet.remove();
+  }
+  $("openPatrimonyLabels").addEventListener("click",()=>{renderPatrimonyLabels();openModal("patrimonyModal");});
+  $("patrimonyModal").addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.patrimonyCode)showPatrimony(b.dataset.patrimonyCode);
+    if(b.dataset.assignPatrimony)assignPatrimony(b.dataset.assignPatrimony,$("patrimonyAssetSelect").value);
+    if(b.dataset.editPatrimony){closeModal("patrimonyModal");editAsset(b.dataset.editPatrimony);}
+    if(b.id==="backPatrimonyLabels")renderPatrimonyLabels();
+    if(b.id==="exportPatrimonyCsv")exportPatrimonyCsv();
+    if(b.id==="printPatrimonyLabels")printPatrimonyLabels();
+  });
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
   function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField) window.setTimeout(() => firstField.focus(), 80); }
   function closeModal(id) { $(id).classList.add("hidden"); document.body.style.overflow = ""; }
@@ -789,6 +874,9 @@
     const id = $("assetId").value;
     const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),parentId:$("assetParent").value};
     if (!record.name || !record.category || !Number.isInteger(record.quantity) || record.quantity < 1) return;
+    const original=state.assets.find(a=>a.id===id);
+    if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
+    record.patrimony=normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
     saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
   });
@@ -860,6 +948,11 @@
       value = String(value).trim();
     }
     if (field === "name" && !value) { input.value = record.name; return; }
+    if(kind==="asset"&&(field==="patrimony"||field==="quantity")){
+      if(field==="patrimony")value=normalizePatrimony(value);
+      if(field==="patrimony"&&patrimonyCodes.includes(normalizePatrimony(record.patrimony))&&value!==normalizePatrimony(record.patrimony)){input.value=record[field];showToast("Número patrimonial permanente.");return;}
+      if(!validPatrimony({...record,[field]:value})){input.value=record[field];return;}
+    }
     if (record[field] === value) return;
     record[field] = value;
     saveState();
@@ -1046,6 +1139,7 @@
     if (edit) editAsset(edit.dataset.editAsset);
     if (del) {
       const asset = state.assets.find(a => a.id === del.dataset.deleteAsset);
+      if(asset&&patrimonyCodes.includes(normalizePatrimony(asset.patrimony))){showToast("Equipamento identificado: preserve o cadastro e registre a situação nas observações.");return;}
       if (asset && confirm('Excluir "' + asset.name + '" do inventário?')) {
         state.assets = state.assets.filter(a => a.id !== asset.id).map(a=>a.parentId===asset.id?{...a,parentId:""}:a); saveState(); render(); showToast("Equipamento excluído.");
       }
