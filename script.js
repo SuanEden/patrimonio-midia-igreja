@@ -37,6 +37,7 @@
 
   let state = loadState();
   let purchaseView = "kanban";
+  let draggedPurchaseId = null;
   try { purchaseView = localStorage.getItem(PURCHASE_VIEW_KEY) === "table" ? "table" : "kanban"; } catch (error) { /* Kanban é o padrão. */ }
   let toastTimer;
   const $ = (id) => document.getElementById(id);
@@ -576,6 +577,51 @@
     const edit = e.target.closest("[data-edit-purchase]");
     if (edit) editPurchase(edit.dataset.editPurchase);
   });
+  $("purchaseKanban").addEventListener("dragstart", e => {
+    const card = e.target.closest("[data-kanban-card]");
+    if (!card) return;
+    draggedPurchaseId = card.dataset.kanbanCard;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", draggedPurchaseId);
+    requestAnimationFrame(() => card.classList.add("is-dragging"));
+  });
+  $("purchaseKanban").addEventListener("dragend", () => {
+    draggedPurchaseId = null;
+    document.querySelectorAll(".kanban-card.is-dragging,.kanban-dropzone.is-over").forEach(el => el.classList.remove("is-dragging","is-over"));
+  });
+  $("purchaseKanban").addEventListener("dragover", e => {
+    const zone = e.target.closest("[data-drop-status]");
+    if (!zone) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const dropzone = zone.classList.contains("kanban-dropzone") ? zone : zone.querySelector(".kanban-dropzone");
+    if (dropzone) dropzone.classList.add("is-over");
+  });
+  $("purchaseKanban").addEventListener("drop", e => {
+    const zone = e.target.closest("[data-drop-status]");
+    if (!zone) return;
+    e.preventDefault();
+    const id = e.dataTransfer.getData("text/plain") || draggedPurchaseId;
+    const purchase = state.purchases.find(item => item.id === id);
+    if (!purchase) return;
+    const destination = zone.dataset.dropStatus;
+    const movedAcross = purchase.status !== destination;
+    purchase.status = destination;
+    let order = [];
+    try { order = JSON.parse(localStorage.getItem(PURCHASE_ORDER_KEY) || "[]"); } catch (error) { order = []; }
+    order = order.filter(itemId => itemId !== id);
+    const targetCard = e.target.closest("[data-kanban-card]");
+    const targetId = targetCard && targetCard.dataset.kanbanCard !== id ? targetCard.dataset.kanbanCard : null;
+    const visibleIds = [...(zone.classList.contains("kanban-dropzone") ? zone : zone.querySelector(".kanban-dropzone")).querySelectorAll("[data-kanban-card]")].map(card => card.dataset.kanbanCard).filter(itemId => itemId !== id);
+    const targetIndex = targetId ? visibleIds.indexOf(targetId) : -1;
+    if (targetIndex >= 0) visibleIds.splice(targetIndex,0,id); else visibleIds.push(id);
+    const others = state.purchases.map(item => item.id).filter(itemId => !visibleIds.includes(itemId) && itemId !== id);
+    try { localStorage.setItem(PURCHASE_ORDER_KEY, JSON.stringify([...others,...visibleIds])); } catch (error) { /* Ordem local opcional. */ }
+    if (movedAcross) saveState();
+    renderPurchases();
+    showToast(movedAcross ? "Compra movida e situação atualizada." : "Ordem dos cartões atualizada.");
+  });
+
   document.querySelectorAll("[data-purchase-view]").forEach(button => button.addEventListener("click", () => {
     purchaseView = button.dataset.purchaseView === "kanban" ? "kanban" : "table";
     try { localStorage.setItem(PURCHASE_VIEW_KEY, purchaseView); } catch (error) { /* Preferência opcional. */ }
