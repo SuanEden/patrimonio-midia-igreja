@@ -393,7 +393,7 @@
     const query = $("purchaseSearch").value.trim().toLocaleLowerCase("pt-BR");
     const priority = $("priorityFilter").value;
     const status = $("purchaseStatusFilter").value;
-    const rows = purchaseProducts().filter(p =>
+    const rows = state.purchases.filter(p => (!isPurchaseFolder(p) || (!priority && !status && !folderProducts(p).length)) &&
       (!query || (p.name + " " + (p.notes || "") + " " + (parentOf(state.purchases,p)?.name||"")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
@@ -415,7 +415,8 @@
       <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${money(total)} · ${escapeHTML(p.priority)}${state.purchases.some(x=>parentOf(state.purchases,x)?.id===p.id)?" · "+state.purchases.filter(x=>parentOf(state.purchases,x)?.id===p.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`;
     }).join("");
     $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
-    $("purchaseResultCount").textContent = rows.length + (rows.length === 1 ? " item" : " itens");
+    const resultProducts=rows.filter(p=>!isPurchaseFolder(p));
+    $("purchaseResultCount").textContent = resultProducts.length + (resultProducts.length === 1 ? " produto" : " produtos");
     $("purchaseNavCount").textContent = purchaseProducts().length;
     const total = purchaseProducts().reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
     $("purchaseTotal").textContent = money(total);
