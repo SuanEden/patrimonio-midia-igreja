@@ -36,7 +36,7 @@ jobs:
         run: clasp push --force
       - name: Publish web app deployment
         working-directory: apps-script
-        run: clasp deploy -d "Patrimônio da Mídia — API central 1.3.1"
+        run: clasp deploy -i "AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ" -d "Patrimônio da Mídia — API central 1.3.1"
       - name: Inspect deployments after publish
         working-directory: apps-script
         run: clasp deployments
