@@ -538,26 +538,43 @@ tbody tr:hover{background:var(--surface-2)}
 .inventory-table .inventory-name-fields>.inline-field{display:block;width:100%;min-width:0;max-width:100%;margin:0;box-sizing:border-box}
 .inventory-table .inventory-name-fields>.note-field{font-size:9px}
 
-/* Plano de compras: colunas dimensionadas e campos do item empilhados.
-   A tabela rola horizontalmente quando o espaço disponível é insuficiente. */
-.purchase-table{width:100%;min-width:1260px;table-layout:fixed}
-.purchase-table .purchase-priority-col{width:125px}
-.purchase-table .purchase-item-col{width:260px}
-.purchase-table .purchase-qty-col{width:78px}
-.purchase-table .purchase-unit-col{width:145px}
-.purchase-table .purchase-total-col{width:115px}
-.purchase-table .purchase-status-col{width:135px}
-.purchase-table .purchase-link-col{width:225px}
-.purchase-table .purchase-action-col{width:75px}
-.purchase-table td{overflow:hidden}
+/* Plano de compras: cabe na área útil do desktop sem exigir rolagem horizontal. */
+.purchase-table{width:100%;min-width:0;table-layout:fixed}
+.purchase-table .purchase-priority-col{width:11%}
+.purchase-table .purchase-item-col{width:22%}
+.purchase-table .purchase-qty-col{width:7%}
+.purchase-table .purchase-unit-col{width:11%}
+.purchase-table .purchase-total-col{width:9%}
+.purchase-table .purchase-status-col{width:11%}
+.purchase-table .purchase-link-col{width:22%}
+.purchase-table .purchase-action-col{width:7%}
+.purchase-table th,.purchase-table td{padding:8px 6px}
+.purchase-table th{font-size:8px;letter-spacing:.45px;white-space:normal;line-height:1.25}
+.purchase-table td{min-width:0;overflow:hidden}
+.purchase-table .inline-field{width:100%;min-width:0;max-width:100%;padding:7px 5px;font-size:9px;box-sizing:border-box}
+.purchase-table .priority-field,.purchase-table td select{min-width:0}
 .purchase-table .purchase-item-cell{white-space:normal}
-.purchase-table .purchase-item-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;width:100%;min-width:0}
+.purchase-table .purchase-item-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;width:100%;min-width:0}
 .purchase-table .purchase-item-fields>.inline-field{display:block;width:100%;min-width:0;max-width:100%;margin:0;box-sizing:border-box}
 .purchase-table .purchase-item-fields>.name-field{font-weight:800}
-.purchase-table .purchase-item-fields>.note-field{font-size:9px;color:var(--muted)}
-.purchase-table .qty-input,.purchase-table .money-input{width:100%;min-width:0}
-.purchase-table .link-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;min-width:0}
+.purchase-table .purchase-item-fields>.note-field{font-size:8px;color:var(--muted)}
+.purchase-table .qty-input,.purchase-table .money-input{width:100%;min-width:0;text-align:center}
+.purchase-table .money-input{font-variant-numeric:tabular-nums}
+.purchase-table .money{white-space:nowrap;font-size:9px;font-weight:800}
+.purchase-table .link-editor{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:4px;min-width:0}
 .purchase-table .url-field{width:100%;min-width:0}
+.purchase-table .open-link{min-width:0;padding:5px 3px;font-size:8px;white-space:nowrap}
+.purchase-table .row-actions{justify-content:center}
+@media(min-width:761px){
+  .purchase-table-panel .table-scroll{overflow-x:hidden}
+}
+@media(max-width:1100px) and (min-width:761px){
+  .purchase-table th,.purchase-table td{padding:7px 4px}
+  .purchase-table .inline-field{padding:6px 4px;font-size:8px}
+  .purchase-table .link-editor{grid-template-columns:minmax(0,1fr) 42px;gap:3px}
+  .purchase-table .open-link{font-size:7px}
+}
 @media(max-width:760px){
-  .purchase-table{min-width:1260px}
+  .purchase-table{width:1260px;min-width:1260px}
+  .purchase-table-panel .table-scroll{overflow-x:auto}
 }
