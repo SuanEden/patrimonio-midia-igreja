@@ -9,7 +9,9 @@ function doGet(e){
  const p=e&&e.parameter||{},cb=p.callback;
  let result;
  try{
-  if(p.action==='save'){
+  if(p.action==='health'){
+   const state=readState_();result={ok:true,apiVersion:'1.8.1',assets:state.assets.length,purchases:state.purchases.length};
+  }else if(p.action==='save'){
    const data=JSON.parse(p.data||'');
    saveState_(data);
    result={ok:true,savedAt:new Date().toISOString()};
