@@ -3,7 +3,8 @@
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view";
-  const APP_VERSION = "1.3.4";
+  const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
+  const APP_VERSION = "1.3.5";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -35,8 +36,8 @@
   }));
 
   let state = loadState();
-  let purchaseView = "table";
-  try { purchaseView = localStorage.getItem(PURCHASE_VIEW_KEY) === "kanban" ? "kanban" : "table"; } catch (error) { /* A preferência é opcional. */ }
+  let purchaseView = "kanban";
+  try { purchaseView = localStorage.getItem(PURCHASE_VIEW_KEY) === "table" ? "table" : "kanban"; } catch (error) { /* Kanban é o padrão. */ }
   let toastTimer;
   const $ = (id) => document.getElementById(id);
   const money = (value) => Number(value || 0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
