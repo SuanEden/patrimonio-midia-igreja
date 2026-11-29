@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.5.0";
+  const APP_VERSION = "1.5.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -177,6 +177,11 @@
     }
     return result;
   }
+  // Filters select matching groups, never detach children from their parent.
+  function visibleRoots(rows,list){
+    const ids=new Set(rows.map(item=>(parentOf(list,item)||item).id));
+    return list.filter(item=>!parentOf(list,item)&&ids.has(item.id));
+  }
   function parentOptions(kind,id,selected="") {
     const list=kind==="asset"?state.assets:state.purchases;
     const field=$(kind+"Parent");
@@ -189,10 +194,29 @@
     const parent=parentOf(list,item);
     return parent?'<small class="subitem-label">↳ '+escapeHTML(parent.name)+'</small>':"";
   }
+  const expandedFolders = new Set();
   function childrenPanel(list,item,kind) {
     const children=list.filter(x=>parentOf(list,x)?.id===item.id);
-    return children.length?'<details class="subitem-panel"><summary>'+children.length+' subitem(ns)</summary>'+children.map(x=>'<button type="button" class="subitem-edit" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'">↳ '+escapeHTML(x.name)+' · '+Number(x.quantity)+' un. · '+escapeHTML(kind==="asset"?(x.condition||"Não informado"):(x.status||"Pendente"))+(kind==="purchase"?" · "+money(Number(x.quantity)*Number(x.value)):"")+'</button>').join("")+'</details>':"";
+    if(!children.length)return "";
+    const key=kind+":"+item.id;
+    return '<details class="subitem-panel" data-folder-key="'+escapeHTML(key)+'"'+(expandedFolders.has(key)?' open':'')+'><summary><span class="subitem-folder-icon" aria-hidden="true">▰</span> Acessórios e subitens <span class="subitem-count">'+children.length+'</span></summary><div class="subitem-folder-content">'+children.map(x=>'<div class="subitem-entry"><button type="button" class="subitem-edit" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'"><strong>'+escapeHTML(x.name)+'</strong><small>'+Number(x.quantity)+' un. · '+escapeHTML(kind==="asset"?(x.condition||"Não informado"):(x.status||"Pendente"))+(kind==="purchase"?" · "+money(Number(x.quantity)*Number(x.value)):"")+(kind==="asset"&&x.patrimony?" · Patrimônio: "+escapeHTML(x.patrimony):"")+'</small><span class="subitem-edit-hint">Editar ↗</span></button><button type="button" class="subitem-remove" data-remove-child="'+escapeHTML(x.id)+'" data-child-kind="'+kind+'" aria-label="Excluir '+escapeHTML(x.name)+'" title="Excluir subitem">×</button></div>').join("")+'</div></details>';
   }
+  document.addEventListener("toggle",e=>{
+    const el=e.target;
+    if(!el.matches?.("details[data-folder-key]"))return;
+    if(el.open)expandedFolders.add(el.dataset.folderKey);else expandedFolders.delete(el.dataset.folderKey);
+  },true);
+  document.addEventListener("click",e=>{
+    const button=e.target.closest("[data-remove-child]");
+    if(!button)return;
+    const kind=button.dataset.childKind;
+    const list=kind==="asset"?state.assets:state.purchases;
+    const item=list.find(x=>x.id===button.dataset.removeChild);
+    if(!item||!parentOf(list,item)||!confirm('Excluir o subitem "'+item.name+'"?'))return;
+    const remaining=list.filter(x=>x.id!==item.id);
+    if(kind==="asset")state.assets=remaining;else state.purchases=remaining;
+    saveState();render();showToast("Subitem excluído.");
+  });
   document.addEventListener("click",e=>{
     const button=e.target.closest("[data-subitem-id]");
     if(!button)return;
@@ -239,16 +263,16 @@
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
-    $("inventoryBody").innerHTML = hierarchyOrder(rows,state.assets).map(a => `
+    $("inventoryBody").innerHTML = visibleRoots(rows,state.assets).map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
         <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
-        <td class="inventory-name-cell"><div class="inventory-name-fields">${hierarchyLabel(state.assets,a)}${childrenPanel(state.assets,a,"asset")}<input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento"></div></td>
+        <td class="inventory-name-cell"><div class="inventory-name-fields"><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento">${childrenPanel(state.assets,a,"asset")}</div></td>
         <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
         <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="asset" data-subitem-id="${escapeHTML(a.id)}" title="Editar vínculo" aria-label="Editar equipamento">✎</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
-      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}</small></span><span>⌄</span></button></td></tr>`).join("");
+      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}${state.assets.some(x=>parentOf(state.assets,x)?.id===a.id)?" · "+state.assets.filter(x=>parentOf(state.assets,x)?.id===a.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
     renderInventoryKanban(rows);
     applyInventoryView();
@@ -266,7 +290,7 @@
   function renderInventoryKanban(rows) {
     const normalized = a => inventoryConditions.includes(a.condition) ? a.condition : "Não informado";
     $("inventoryKanban").innerHTML = inventoryConditions.map((condition,index) => {
-      const items = rows.filter(a => normalized(a) === condition && !rows.some(p=>p.id===parentOf(state.assets,a)?.id));
+      const items = visibleRoots(rows,state.assets).filter(a => normalized(a) === condition);
       const cards = items.map(a => '<article class="kanban-card inventory-kanban-card" draggable="true" data-inventory-card="' + escapeHTML(a.id) + '">' +
         '<div class="kanban-card-top"><span class="kanban-drag-handle inventory-drag-handle" title="Arrastar equipamento" aria-label="Arrastar equipamento">⠿</span><span class="inventory-category-label">' + escapeHTML(a.category) + '</span><button type="button" class="kanban-edit" data-inventory-edit="' + escapeHTML(a.id) + '" aria-label="Editar equipamento">✎</button></div>' +
         '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') +
@@ -316,18 +340,18 @@
       (!query || (p.name + " " + (p.notes || "")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
-    $("purchasesBody").innerHTML = hierarchyOrder(rows,state.purchases).map(p => {
+    $("purchasesBody").innerHTML = visibleRoots(rows,state.purchases).map(p => {
       const total = Number(p.quantity) * Number(p.value);
       return `<tr data-purchase-row="${escapeHTML(p.id)}" class="${parentOf(state.purchases,p)?"subitem-row":""}">
         <td><select class="inline-field priority-field" data-purchase-field="priority" data-id="${escapeHTML(p.id)}"><option ${p.priority==="Alta"?"selected":""}>Alta</option><option ${p.priority==="Média"?"selected":""}>Média</option><option ${p.priority==="Baixa"?"selected":""}>Baixa</option></select></td>
-        <td class="purchase-item-cell"><div class="purchase-item-fields">${hierarchyLabel(state.purchases,p)}${childrenPanel(state.purchases,p,"purchase")}<input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra"></div></td>
+        <td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra">${childrenPanel(state.purchases,p,"purchase")}</div></td>
         <td><input class="inline-field qty-input" data-purchase-field="quantity" data-id="${escapeHTML(p.id)}" type="number" min="1" step="1" value="${Number(p.quantity)}" aria-label="Quantidade"></td>
         <td><input class="inline-field money-input" data-purchase-field="value" data-id="${escapeHTML(p.id)}" type="number" min="0" step="0.01" value="${Number(p.value)}" aria-label="Valor unitário em reais"></td>
         <td class="money" data-purchase-total="${escapeHTML(p.id)}">${money(total)}</td>
         <td><select class="inline-field" data-purchase-field="status" data-id="${escapeHTML(p.id)}"><option ${p.status==="Pendente"?"selected":""}>Pendente</option><option ${p.status==="Comprado"?"selected":""}>Comprado</option></select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-purchase-field="url" data-id="${escapeHTML(p.id)}" type="url" value="${escapeHTML(p.url || "")}" placeholder="Colar link aqui"><a class="open-link ${p.url ? "" : "is-disabled"}" href="${p.url ? escapeHTML(p.url) : "#"}" target="_blank" rel="noopener noreferrer" ${p.url ? "" : 'aria-disabled="true"'}>↗ Abrir</a></div></td>
         <td><div class="row-actions"><button type="button" class="icon-button" data-subitem-kind="purchase" data-subitem-id="${escapeHTML(p.id)}" title="Editar vínculo" aria-label="Editar compra">✎</button><button class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
-      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${money(total)} · ${escapeHTML(p.priority)}</small></span><span>⌄</span></button></td></tr>`;
+      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${money(total)} · ${escapeHTML(p.priority)}${state.purchases.some(x=>parentOf(state.purchases,x)?.id===p.id)?" · "+state.purchases.filter(x=>parentOf(state.purchases,x)?.id===p.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`;
     }).join("");
     $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
     $("purchaseResultCount").textContent = rows.length + (rows.length === 1 ? " item" : " itens");
@@ -345,7 +369,7 @@
     try { order = JSON.parse(localStorage.getItem(PURCHASE_ORDER_KEY) || "[]"); } catch (error) { order = []; }
     const orderIndex = new Map(order.map((id,index) => [id,index]));
     const ordered = [...rows].sort((a,b) => (orderIndex.get(a.id) ?? 999999) - (orderIndex.get(b.id) ?? 999999));
-    const roots=ordered.filter(p=>!ordered.some(x=>x.id===parentOf(state.purchases,p)?.id));
+    const roots=visibleRoots(ordered,state.purchases).sort((a,b)=>(orderIndex.get(a.id)??999999)-(orderIndex.get(b.id)??999999));
     const pending = roots.filter(p => p.status !== "Comprado");
     const purchased = roots.filter(p => p.status === "Comprado");
     const renderCard = p => {
@@ -427,8 +451,9 @@
       "━━━━━━━━━━━━━━━━━━━━"
     ];
     if (!assets.length) lines.push("Nenhum equipamento cadastrado.");
-    assets.forEach((asset, index) => {
-      lines.push("", "*" + (parentOf(state.assets,asset)?"↳ Subitem: ":(index+1)+". ") + (asset.name || "Equipamento sem nome") + "*");
+    let assetNumber=0;
+    assets.forEach((asset) => {
+      lines.push("", "*" + (parentOf(state.assets,asset)?"↳ Subitem: ":(++assetNumber)+". ") + (asset.name || "Equipamento sem nome") + "*");
       if (asset.category) lines.push("• Categoria: " + asset.category);
       lines.push("• Quantidade: " + (Number(asset.quantity) || 0));
       if (asset.patrimony) lines.push("• Patrimônio: " + asset.patrimony);
@@ -451,10 +476,11 @@
       "━━━━━━━━━━━━━━━━━━━━"
     ];
     if (!purchases.length) lines.push("Nenhuma compra cadastrada.");
-    purchases.forEach((item, index) => {
+    let purchaseNumber=0;
+    purchases.forEach((item) => {
       const quantity = Math.max(0, Number(item.quantity) || 0);
       const unit = Math.max(0, Number(item.value) || 0);
-      lines.push("", "*" + (parentOf(state.purchases,item)?"↳ Subitem: ":(index+1)+". ") + (item.name || "Item sem nome") + "*");
+      lines.push("", "*" + (parentOf(state.purchases,item)?"↳ Subitem: ":(++purchaseNumber)+". ") + (item.name || "Item sem nome") + "*");
       lines.push("• Prioridade: " + (item.priority || "Média"));
       lines.push("• Quantidade: " + quantity);
       lines.push("• Valor unitário: " + money(unit));
