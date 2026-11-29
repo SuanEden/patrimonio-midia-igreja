@@ -30,7 +30,11 @@ Não editar ou apagar os backups.
 - Proteção contra criação acidental de planilha vazia se a propriedade de vínculo não estiver configurada.
 - A versão antiga continua no repositório durante a transição, mas não deve gravar após ativação do novo backend.
 
-## Implantação controlada
+## Implantação controlada — acesso individual
+
+O sistema será usado somente pelo proprietário. Não criar cadastro de usuários, papéis ou convites.
+
+Na implantação do Web App, selecionar **Executar como: minha conta** e **Quem tem acesso: somente eu**. Não selecionar acesso público ou "qualquer pessoa".
 
 1. No projeto Apps Script associado ao `.clasp.json`, confirme em **Configurações do projeto → Propriedades do script** que `PATRIMONIO_SPREADSHEET_ID` aponta para a planilha operacional acima.
 2. Confirme que o ID de script no `.clasp.json` é o projeto que atualmente alimenta a aplicação.
