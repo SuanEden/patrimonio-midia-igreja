@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.4.3";
+  const APP_VERSION = "1.4.4";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -226,7 +226,7 @@
       const total = Number(p.quantity) * Number(p.value);
       return `<tr data-purchase-row="${escapeHTML(p.id)}">
         <td><select class="inline-field priority-field" data-purchase-field="priority" data-id="${escapeHTML(p.id)}"><option ${p.priority==="Alta"?"selected":""}>Alta</option><option ${p.priority==="Média"?"selected":""}>Média</option><option ${p.priority==="Baixa"?"selected":""}>Baixa</option></select></td>
-        <td><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra"></td>
+        <td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra"></div></td>
         <td><input class="inline-field qty-input" data-purchase-field="quantity" data-id="${escapeHTML(p.id)}" type="number" min="1" step="1" value="${Number(p.quantity)}" aria-label="Quantidade"></td>
         <td><input class="inline-field money-input" data-purchase-field="value" data-id="${escapeHTML(p.id)}" type="number" min="0" step="0.01" value="${Number(p.value)}" aria-label="Valor unitário em reais"></td>
         <td class="money" data-purchase-total="${escapeHTML(p.id)}">${money(total)}</td>
