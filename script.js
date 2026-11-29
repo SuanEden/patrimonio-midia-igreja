@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.3.5";
+  const APP_VERSION = "1.3.6";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -256,7 +256,7 @@
     const renderCard = p => {
       const total = Number(p.quantity) * Number(p.value);
       return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
-        "<div class=\"kanban-card-top\"><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
+        "<div class=\"kanban-card-top\"><span class=\"kanban-drag-handle\" aria-label=\"Arrastar cartão\" title=\"Arraste para mover\">⠿</span><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
         "<h3>" + escapeHTML(p.name) + "</h3>" +
         (p.notes ? "<p class=\"kanban-note\">" + escapeHTML(p.notes) + "</p>" : "") +
         "<div class=\"kanban-card-values\"><div><small>QUANTIDADE</small><strong>" + Number(p.quantity) + " <em>un.</em></strong></div><div><small>VALOR UNITÁRIO</small><strong>" + money(p.value) + "</strong></div><div class=\"kanban-total\"><small>TOTAL</small><strong>" + money(total) + "</strong></div></div>" +
@@ -577,6 +577,71 @@
     const edit = e.target.closest("[data-edit-purchase]");
     if (edit) editPurchase(edit.dataset.editPurchase);
   });
+
+  let pointerDrag = null;
+  function moveKanbanPurchase(id, destination, targetId) {
+    const purchase = state.purchases.find(item => item.id === id);
+    if (!purchase) return;
+    const movedAcross = purchase.status !== destination;
+    purchase.status = destination;
+    let order = [];
+    try { order = JSON.parse(localStorage.getItem(PURCHASE_ORDER_KEY) || "[]"); } catch (error) { order = []; }
+    order = order.filter(itemId => itemId !== id);
+    const destinationIds = order.filter(itemId => itemId !== id && state.purchases.some(item => item.id === itemId && item.status === destination));
+    state.purchases.filter(item => item.status === destination && item.id !== id).forEach(item => { if (!destinationIds.includes(item.id)) destinationIds.push(item.id); });
+    const targetIndex = targetId ? destinationIds.indexOf(targetId) : -1;
+    if (targetIndex >= 0) destinationIds.splice(targetIndex, 0, id);
+    else destinationIds.push(id);
+    const others = state.purchases.map(item => item.id).filter(itemId => !destinationIds.includes(itemId) && itemId !== id);
+    try { localStorage.setItem(PURCHASE_ORDER_KEY, JSON.stringify([...others, ...destinationIds])); } catch (error) {}
+    if (movedAcross) saveState();
+    renderPurchases();
+    showToast(movedAcross ? "Compra movida e situação atualizada." : "Ordem dos cartões atualizada.");
+  }
+  $("purchaseKanban").addEventListener("pointerdown", e => {
+    const handle = e.target.closest(".kanban-drag-handle");
+    const card = e.target.closest("[data-kanban-card]");
+    if (!handle || !card || e.button > 0 || e.pointerType !== "touch") return;
+    pointerDrag = {id:card.dataset.kanbanCard,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,active:false,ghost:null};
+    e.preventDefault();
+  });
+  document.addEventListener("pointermove", e => {
+    if (!pointerDrag || e.pointerId !== pointerDrag.pointerId) return;
+    const dx=e.clientX-pointerDrag.startX,dy=e.clientY-pointerDrag.startY;
+    if (!pointerDrag.active && Math.hypot(dx,dy)<7) return;
+    if (!pointerDrag.active) {
+      pointerDrag.active=true;
+      const source=Array.from(document.querySelectorAll("[data-kanban-card]")).find(el=>el.dataset.kanbanCard===pointerDrag.id);
+      if (!source) return;
+      const ghost=source.cloneNode(true);
+      ghost.classList.add("kanban-drag-ghost");
+      ghost.style.width=source.getBoundingClientRect().width+"px";
+      document.body.appendChild(ghost);
+      pointerDrag.ghost=ghost;
+      source.classList.add("is-dragging");
+    }
+    if (!pointerDrag.ghost) return;
+    pointerDrag.ghost.style.left=(e.clientX+12)+"px";
+    pointerDrag.ghost.style.top=(e.clientY+12)+"px";
+    document.querySelectorAll(".kanban-dropzone.is-over").forEach(el=>el.classList.remove("is-over"));
+    const under=document.elementFromPoint(e.clientX,e.clientY);
+    const zone=under && under.closest("[data-drop-status]");
+    if(zone){const dropzone=zone.classList.contains("kanban-dropzone")?zone:zone.querySelector(".kanban-dropzone");if(dropzone)dropzone.classList.add("is-over");}
+  },{passive:false});
+  document.addEventListener("pointerup", e => {
+    if (!pointerDrag || e.pointerId !== pointerDrag.pointerId) return;
+    const drag=pointerDrag;
+    pointerDrag=null;
+    if(drag.ghost)drag.ghost.remove();
+    document.querySelectorAll(".kanban-card.is-dragging,.kanban-dropzone.is-over").forEach(el=>el.classList.remove("is-dragging","is-over"));
+    if(!drag.active)return;
+    const under=document.elementFromPoint(e.clientX,e.clientY);
+    const zone=under && under.closest("[data-drop-status]");
+    if(!zone)return;
+    const target=under.closest("[data-kanban-card]");
+    moveKanbanPurchase(drag.id,zone.dataset.dropStatus,target && target.dataset.kanbanCard!==drag.id?target.dataset.kanbanCard:null);
+  });
+  document.addEventListener("pointercancel",()=>{if(pointerDrag&&pointerDrag.ghost)pointerDrag.ghost.remove();pointerDrag=null;document.querySelectorAll(".kanban-card.is-dragging,.kanban-dropzone.is-over").forEach(el=>el.classList.remove("is-dragging","is-over"));});
   $("purchaseKanban").addEventListener("dragstart", e => {
     const card = e.target.closest("[data-kanban-card]");
     if (!card) return;
