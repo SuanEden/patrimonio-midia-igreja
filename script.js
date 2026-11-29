@@ -246,24 +246,28 @@
     applyPurchaseView();
   }
   function renderPurchaseKanban(rows) {
-    const pending = rows.filter(p => p.status !== "Comprado");
-    const purchased = rows.filter(p => p.status === "Comprado");
+    let order = [];
+    try { order = JSON.parse(localStorage.getItem(PURCHASE_ORDER_KEY) || "[]"); } catch (error) { order = []; }
+    const orderIndex = new Map(order.map((id,index) => [id,index]));
+    const ordered = [...rows].sort((a,b) => (orderIndex.get(a.id) ?? 999999) - (orderIndex.get(b.id) ?? 999999));
+    const pending = ordered.filter(p => p.status !== "Comprado");
+    const purchased = ordered.filter(p => p.status === "Comprado");
     const renderCard = p => {
       const total = Number(p.quantity) * Number(p.value);
-      return "<article class=\"kanban-card\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
-        "<div class=\"kanban-card-top\"><span class=\"priority-badge " + priorityClass(p.priority) + "\">" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\">✎</button></div>" +
+      return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
+        "<div class=\"kanban-card-top\"><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
         "<h3>" + escapeHTML(p.name) + "</h3>" +
-        (p.notes ? "<p>" + escapeHTML(p.notes) + "</p>" : "") +
-        "<div class=\"kanban-card-meta\"><span>" + Number(p.quantity) + " un.</span><strong>" + money(total) + "</strong></div>" +
-        "<label class=\"kanban-status-label\">Situação<select data-kanban-status=\"" + escapeHTML(p.id) + "\" aria-label=\"Situação de " + escapeHTML(p.name) + "\"><option " + (p.status !== "Comprado" ? "selected" : "") + ">Pendente</option><option " + (p.status === "Comprado" ? "selected" : "") + ">Comprado</option></select></label>" +
-        (p.url ? "<a class=\"kanban-product-link\" href=\"" + escapeHTML(p.url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">↗ Abrir produto</a>" : "") +
-        "</article>";
+        (p.notes ? "<p class=\"kanban-note\">" + escapeHTML(p.notes) + "</p>" : "") +
+        "<div class=\"kanban-card-values\"><div><small>QUANTIDADE</small><strong>" + Number(p.quantity) + " <em>un.</em></strong></div><div><small>VALOR UNITÁRIO</small><strong>" + money(p.value) + "</strong></div><div class=\"kanban-total\"><small>TOTAL</small><strong>" + money(total) + "</strong></div></div>" +
+        "<div class=\"kanban-card-footer\"><label class=\"kanban-status-label\"><span>Situação</span><select data-kanban-status=\"" + escapeHTML(p.id) + "\" aria-label=\"Situação de " + escapeHTML(p.name) + "\"><option " + (p.status !== "Comprado" ? "selected" : "") + ">Pendente</option><option " + (p.status === "Comprado" ? "selected" : "") + ">Comprado</option></select></label>" +
+        (p.url ? "<a class=\"kanban-product-link\" href=\"" + escapeHTML(p.url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">↗</a>" : "<span class=\"kanban-no-link\">—</span>") +
+        "</div></article>";
     };
     $("purchaseKanban").innerHTML =
-      "<section class=\"kanban-column pending-column\"><header><div><span class=\"kanban-dot pending-dot\"></span><strong>Pendentes</strong></div><span class=\"kanban-count\">" + pending.length + "</span></header>" +
-      (pending.length ? pending.map(renderCard).join("") : "<p class=\"kanban-empty\">Nenhuma compra pendente.</p>") + "</section>" +
-      "<section class=\"kanban-column purchased-column\"><header><div><span class=\"kanban-dot purchased-dot\"></span><strong>Adquiridas</strong></div><span class=\"kanban-count\">" + purchased.length + "</span></header>" +
-      (purchased.length ? purchased.map(renderCard).join("") : "<p class=\"kanban-empty\">As compras concluídas aparecerão aqui.</p>") + "</section>";
+      "<section class=\"kanban-column pending-column\"><header><div><span class=\"kanban-dot pending-dot\"></span><div><strong>A comprar</strong><small>Itens aguardando aquisição</small></div></div><span class=\"kanban-count\">" + pending.length + "</span></header><div class=\"kanban-dropzone\" data-drop-status=\"Pendente\">" +
+      (pending.length ? pending.map(renderCard).join("") : "<p class=\"kanban-empty\">Tudo em dia por aqui.</p>") + "</div></section>" +
+      "<section class=\"kanban-column purchased-column\"><header><div><span class=\"kanban-dot purchased-dot\"></span><div><strong>Adquiridos</strong><small>Itens já comprados</small></div></div><span class=\"kanban-count\">" + purchased.length + "</span></header><div class=\"kanban-dropzone\" data-drop-status=\"Comprado\">" +
+      (purchased.length ? purchased.map(renderCard).join("") : "<p class=\"kanban-empty\">Arraste os itens comprados para cá.</p>") + "</div></section>";
   }
   function applyPurchaseView() {
     const isKanban = purchaseView === "kanban";
