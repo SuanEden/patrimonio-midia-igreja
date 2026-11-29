@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=20261129-3">
+  <link rel="stylesheet" href="style.css?v=20261129-4">
 </head>
 <body>
   <div class="app-shell">
@@ -98,7 +98,7 @@
           <div class="purchase-metric"><span>JÁ ADQUIRIDOS</span><strong id="purchasedCount">0</strong></div>
         </div>
         <div class="toolbar purchase-toolbar"><div class="search-box"><span>⌕</span><input id="purchaseSearch" type="search" placeholder="Buscar item..."></div><select id="priorityFilter"><option value="">Todas as prioridades</option><option>Alta</option><option>Média</option><option>Baixa</option></select><select id="purchaseStatusFilter"><option value="">Todas as situações</option><option>Pendente</option><option>Comprado</option></select><span class="result-count" id="purchaseResultCount">0 itens</span></div>
-        <div class="purchase-view-toolbar" role="group" aria-label="Modo de visualização"><span>Visualização</span><div class="purchase-view-switch"><button type="button" data-purchase-view="table" class="active" aria-pressed="true">▤ Tabela editável</button><button type="button" data-purchase-view="kanban" aria-pressed="false">▦ Kanban</button></div></div>
+        <div class="purchase-view-toolbar" role="group" aria-label="Modo de visualização"><span>Visualização</span><div class="purchase-view-switch"><button type="button" data-purchase-view="table" aria-pressed="false">▤ Tabela editável</button><button type="button" data-purchase-view="kanban" class="active" aria-pressed="true">▦ Kanban</button></div></div>
         <div id="purchaseTableView" class="purchase-display active">
         <div class="table-panel"><div class="table-scroll"><table><thead><tr><th>PRIORIDADE</th><th>ITEM / DESCRIÇÃO</th><th class="qty-col">QTD.</th><th>VALOR UNITÁRIO</th><th>TOTAL</th><th>SITUAÇÃO</th><th>LINK DO PRODUTO</th><th class="action-col">AÇÃO</th></tr></thead><tbody id="purchasesBody"></tbody></table></div><div class="table-empty" id="purchasesEmpty">Ainda não há compras cadastradas. Adicione as necessidades da mídia para montar o planejamento.</div></div>
         </div>
@@ -126,7 +126,7 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="script.js?v=20261129-3"></script>
+  <script src="script.js?v=20261129-4"></script>
   <script src="ui-controls.js?v=20261128-5"></script>
 </body>
 </html>
