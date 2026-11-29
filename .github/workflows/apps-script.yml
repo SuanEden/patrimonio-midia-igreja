@@ -33,7 +33,7 @@ jobs:
         run: clasp push --force
       - name: Publish web app deployment
         working-directory: apps-script
-        run: clasp deploy -i "AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ" -d "Patrimônio da Mídia — API central 1.8.4"
+        run: clasp deploy -i "AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ" -d "Patrimônio da Mídia — API central 1.9.0"
       - name: Verify public API and spreadsheet
         run: |
           node --input-type=module <<'JS'
@@ -45,7 +45,7 @@ jobs:
               const body=await response.text();
               const match=body.match(/^midiaHealth\((.*)\);$/s);
               const data=match?JSON.parse(match[1]):null;
-              if(response.ok&&data?.ok&&data.apiVersion==="1.8.4"){console.log("API and sheet verified; assets:",data.assets,"purchase rows:",data.purchases);process.exit(0);}
+              if(response.ok&&data?.ok&&data.apiVersion==="1.9.0"){console.log("API and sheet verified; assets:",data.assets,"purchase rows:",data.purchases);process.exit(0);}
               console.error("Health check:",response.status,data?.error||"unexpected response");
             }catch(e){console.error(e.message);}
             await new Promise(r=>setTimeout(r,4000));
