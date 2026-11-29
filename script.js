@@ -164,6 +164,11 @@
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
   }
   // A single-level hierarchy preserves independent records, quantities and values.
+  function isPurchaseFolder(p){return String(p.id||"").startsWith("folder-");}
+  function purchaseProducts(){return state.purchases.filter(p=>!isPurchaseFolder(p));}
+  function folderProducts(p){return purchaseProducts().filter(x=>x.parentId===p.id);}
+  function folderTotal(p){return folderProducts(p).reduce((sum,x)=>sum+Number(x.quantity)*Number(x.value),0);}
+  function folderDone(p){const items=folderProducts(p);return items.length>0&&items.every(x=>x.status==="Comprado");}
   function parentOf(list, item) {
     return list.find(x => x.id === item.parentId && x.id !== item.id && !x.parentId);
   }
@@ -199,7 +204,7 @@
     const children=list.filter(x=>parentOf(list,x)?.id===item.id);
     if(!children.length)return "";
     const key=kind+":"+item.id;
-    return '<details class="subitem-panel" data-folder-key="'+escapeHTML(key)+'"'+(expandedFolders.has(key)?' open':'')+'><summary><span class="subitem-folder-icon" aria-hidden="true">▰</span> Acessórios e subitens <span class="subitem-count">'+children.length+'</span></summary><div class="subitem-folder-content">'+children.map(x=>'<div class="subitem-entry"><button type="button" class="subitem-edit" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'"><strong>'+escapeHTML(x.name)+'</strong><small>'+Number(x.quantity)+' un. · '+escapeHTML(kind==="asset"?(x.condition||"Não informado"):(x.status||"Pendente"))+(kind==="purchase"?" · "+money(Number(x.quantity)*Number(x.value)):"")+(kind==="asset"&&x.patrimony?" · Patrimônio: "+escapeHTML(x.patrimony):"")+'</small><span class="subitem-edit-hint">Editar ↗</span></button><button type="button" class="subitem-remove" data-remove-child="'+escapeHTML(x.id)+'" data-child-kind="'+kind+'" aria-label="Excluir '+escapeHTML(x.name)+'" title="Excluir subitem">×</button></div>').join("")+'</div></details>';
+    return '<details class="subitem-panel" data-folder-key="'+escapeHTML(key)+'"'+(expandedFolders.has(key)?' open':'')+'><summary><span class="subitem-folder-icon" aria-hidden="true">▰</span> '+(kind==="purchase"?"Produtos e subitens":"Acessórios e subitens")+' <span class="subitem-count">'+children.length+'</span></summary><div class="subitem-folder-content">'+children.map(x=>'<div class="subitem-entry"><button type="button" class="subitem-edit" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'"><strong>'+escapeHTML(x.name)+'</strong><small>'+Number(x.quantity)+' un. · '+escapeHTML(kind==="asset"?(x.condition||"Não informado"):(x.status||"Pendente"))+(kind==="purchase"?" · "+money(Number(x.quantity)*Number(x.value)):"")+(kind==="asset"&&x.patrimony?" · Patrimônio: "+escapeHTML(x.patrimony):"")+'</small><span class="subitem-edit-hint">Editar ↗</span></button><button type="button" class="subitem-remove" data-remove-child="'+escapeHTML(x.id)+'" data-child-kind="'+kind+'" aria-label="Excluir '+escapeHTML(x.name)+'" title="Excluir subitem">×</button></div>').join("")+'</div></details>';
   }
   document.addEventListener("toggle",e=>{
     const el=e.target;
@@ -388,12 +393,16 @@
     const query = $("purchaseSearch").value.trim().toLocaleLowerCase("pt-BR");
     const priority = $("priorityFilter").value;
     const status = $("purchaseStatusFilter").value;
-    const rows = state.purchases.filter(p =>
-      (!query || (p.name + " " + (p.notes || "")).toLocaleLowerCase("pt-BR").includes(query)) &&
+    const rows = purchaseProducts().filter(p =>
+      (!query || (p.name + " " + (p.notes || "") + " " + (parentOf(state.purchases,p)?.name||"")).toLocaleLowerCase("pt-BR").includes(query)) &&
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
     $("purchasesBody").innerHTML = visibleRoots(rows,state.purchases).map(p => {
       const total = Number(p.quantity) * Number(p.value);
+      if(isPurchaseFolder(p)){
+        const items=folderProducts(p),done=items.filter(x=>x.status==="Comprado").length;
+        return `<tr data-purchase-row="${escapeHTML(p.id)}" class="purchase-folder-row"><td class="purchase-priority-cell" aria-label="Pasta organizacional">▰</td><td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome da pasta">${childrenPanel(state.purchases,p,"purchase")}</div></td><td>${items.length} itens</td><td>—</td><td class="money">${money(folderTotal(p))}</td><td>${done}/${items.length} adquiridos</td><td>—</td><td><button type="button" class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir pasta e manter produtos" aria-label="Excluir pasta">×</button></td><td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${items.length} produtos · ${money(folderTotal(p))}</small></span><span>⌄</span></button></td></tr>`;
+      }
       return `<tr data-purchase-row="${escapeHTML(p.id)}" class="${parentOf(state.purchases,p)?"subitem-row":""}">
         <td class="purchase-priority-cell">${priorityControl(p)}</td>
         <td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome do item"><input class="inline-field note-field" data-purchase-field="notes" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações da compra">${childrenPanel(state.purchases,p,"purchase")}</div></td>
@@ -407,12 +416,12 @@
     }).join("");
     $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
     $("purchaseResultCount").textContent = rows.length + (rows.length === 1 ? " item" : " itens");
-    $("purchaseNavCount").textContent = state.purchases.length;
-    const total = state.purchases.reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
+    $("purchaseNavCount").textContent = purchaseProducts().length;
+    const total = purchaseProducts().reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
     $("purchaseTotal").textContent = money(total);
-    $("purchaseCount").textContent = state.purchases.length;
-    $("highPriorityCount").textContent = state.purchases.filter(p => p.status !== "Comprado").length;
-    $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
+    $("purchaseCount").textContent = purchaseProducts().length;
+    $("highPriorityCount").textContent = purchaseProducts().filter(p => p.status !== "Comprado").length;
+    $("purchasedCount").textContent = purchaseProducts().filter(p => p.status === "Comprado").length;
     renderPurchaseKanban(rows);
     applyPurchaseView();
   }
@@ -422,9 +431,10 @@
     const orderIndex = new Map(order.map((id,index) => [id,index]));
     const ordered = [...rows].sort((a,b) => (orderIndex.get(a.id) ?? 999999) - (orderIndex.get(b.id) ?? 999999));
     const roots=visibleRoots(ordered,state.purchases).sort((a,b)=>(orderIndex.get(a.id)??999999)-(orderIndex.get(b.id)??999999));
-    const pending = roots.filter(p => p.status !== "Comprado");
-    const purchased = roots.filter(p => p.status === "Comprado");
+    const pending = roots.filter(p => isPurchaseFolder(p)?!folderDone(p):p.status !== "Comprado");
+    const purchased = roots.filter(p => isPurchaseFolder(p)?folderDone(p):p.status === "Comprado");
     const renderCard = p => {
+      if(isPurchaseFolder(p))return '<article class="kanban-card purchase-folder-card"><h3>▰ '+escapeHTML(p.name)+'</h3><p class="kanban-note">'+folderProducts(p).length+' produtos · '+money(folderTotal(p))+'</p>'+childrenPanel(state.purchases,p,"purchase")+'</article>';
       const total = Number(p.quantity) * Number(p.value);
       return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
         "<div class=\"kanban-card-top\"><span class=\"kanban-drag-handle\" aria-label=\"Arrastar cartão\" title=\"Arraste para mover\">⠿</span><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
@@ -457,7 +467,7 @@
     $("statUnits").textContent = assets.reduce((n,a) => n + Number(a.quantity),0);
     $("statPending").textContent = assets.filter(a => !String(a.patrimony || "").trim()).length;
     $("statDamaged").textContent = assets.filter(a => ["Danificado","Em manutenção"].includes(a.condition)).length;
-    const purchases = [...state.purchases].filter(p => p.status !== "Comprado").sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority])).slice(0,4);
+    const purchases = purchaseProducts().filter(p => p.status !== "Comprado").sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority])).slice(0,4);
     $("overviewPurchases").innerHTML = purchases.length ? purchases.map(p => `<div class="mini-row"><div><strong>${escapeHTML(p.name)}</strong><small>${escapeHTML(p.priority)} prioridade · ${Number(p.quantity)} un.</small></div><span class="mini-value">${money(Number(p.quantity)*Number(p.value))}</span></div>`).join("") : '<div class="empty-hint">Nenhuma compra planejada. Cadastre as necessidades no plano de compras.</div>';
     const conditions = ["Bom","Regular","Danificado","Em manutenção","Não informado"];
     const total = assets.reduce((n,a) => n + Number(a.quantity),0) || 1;
@@ -523,15 +533,16 @@
       ({"Alta":0,"Média":1,"Baixa":2}[a.priority] ?? 3) -
       ({"Alta":0,"Média":1,"Baixa":2}[b.priority] ?? 3)
     ),state.purchases);
-    const total = purchases.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.value) || 0), 0);
+    const total = purchases.filter(p=>!isPurchaseFolder(p)).reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.value) || 0), 0);
     const lines = [
       "*🛒 PLANO DE COMPRAS DA MÍDIA*",
-      "*" + purchases.length + " itens · Investimento previsto: " + money(total) + "*",
+      "*" + purchases.filter(p=>!isPurchaseFolder(p)).length + " itens · Investimento previsto: " + money(total) + "*",
       "━━━━━━━━━━━━━━━━━━━━"
     ];
     if (!purchases.length) lines.push("Nenhuma compra cadastrada.");
     let purchaseNumber=0;
     purchases.forEach((item) => {
+      if(isPurchaseFolder(item)){lines.push("", "*📁 "+item.name+"*");return;}
       const quantity = Math.max(0, Number(item.quantity) || 0);
       const unit = Math.max(0, Number(item.value) || 0);
       lines.push("", "*" + (parentOf(state.purchases,item)?"↳ Subitem: ":(++purchaseNumber)+". ") + (item.name || "Item sem nome") + "*");
@@ -745,10 +756,10 @@
         urlLink.setAttribute("aria-disabled", value ? "false" : "true");
       }
       renderOverview();
-      const total = state.purchases.reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
+      const total = purchaseProducts().reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
       $("purchaseTotal").textContent = money(total);
-      $("highPriorityCount").textContent = state.purchases.filter(p => p.status !== "Comprado").length;
-      $("purchasedCount").textContent = state.purchases.filter(p => p.status === "Comprado").length;
+      $("highPriorityCount").textContent = purchaseProducts().filter(p => p.status !== "Comprado").length;
+      $("purchasedCount").textContent = purchaseProducts().filter(p => p.status === "Comprado").length;
     }
     if (field === "url") {
       const row = input.closest("tr");
