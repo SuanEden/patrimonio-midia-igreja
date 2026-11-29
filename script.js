@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.7.2";
+  const APP_VERSION = "1.8.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -66,7 +66,7 @@
   let syncTimer;
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
-  function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
+  function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
   $("appVersion").addEventListener("click",refreshSystem);
   function saveState() {
     unsynced=true;editSerial++;
@@ -228,7 +228,7 @@
     if(!inlineExpandedFolders.has(folderExpansionKey(kind,item.id)))return "";
     const purchase=kind==="purchase";
     const heading=purchase?["Produto","Qtd.","Unitário","Total","Situação","Link","Editar"]:["Equipamento","Qtd.","Patrimônio","Conservação","Link","Editar"];
-    const rows=children.map(x=>'<tr><td><strong>'+escapeHTML(x.name)+'</strong>'+(purchase?'<small>'+escapeHTML(x.priority||"Média")+'</small>':'')+'</td><td>'+Number(x.quantity)+'</td>'+(purchase?'<td>'+money(x.value)+'</td><td>'+money(Number(x.quantity)*Number(x.value))+'</td><td>'+escapeHTML(x.status||"Pendente")+'</td>':'<td>'+escapeHTML(x.patrimony||"—")+'</td><td>'+escapeHTML(x.condition||"Não informado")+'</td>')+'<td>'+(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':'—')+'</td><td><button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button></td></tr>').join("");
+    const rows=children.map(x=>'<tr><td>'+(purchase?'':selectionBox(x))+'<strong>'+escapeHTML(x.name)+'</strong>'+(purchase?'<small>'+escapeHTML(x.priority||"Média")+'</small>':'')+'</td><td>'+Number(x.quantity)+'</td>'+(purchase?'<td>'+money(x.value)+'</td><td>'+money(Number(x.quantity)*Number(x.value))+'</td><td>'+escapeHTML(x.status||"Pendente")+'</td>':'<td>'+escapeHTML(x.patrimony||"—")+'</td><td>'+escapeHTML(x.condition||"Não informado")+'</td>')+'<td>'+(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':'—')+'</td><td><button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button></td></tr>').join("");
     return '<div class="inline-folder-detail"><div class="inline-folder-table-scroll"><table class="inline-folder-table"><thead><tr>'+heading.map(t=>'<th scope="col">'+t+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(!children.length?'<p>Nenhum subitem cadastrado.</p>':'')+'<div class="inline-folder-footer">'+(purchase?'<strong>Total: '+money(children.reduce((n,x)=>n+Number(x.quantity)*Number(x.value),0))+'</strong>':'')+'<button type="button" class="secondary-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'">Abrir pasta completa ↗</button></div></div>';
   }
   function childrenPanel(list,item,kind){
@@ -338,7 +338,14 @@
   function conditionClass(condition) {
     return {"Bom":"condition-good","Regular":"condition-regular","Danificado":"condition-damaged","Em manutenção":"condition-maintenance"}[condition] || "condition-unknown";
   }
+  const selectedAssets=new Set();
+  function selectionBox(a){return '<label class="asset-selection"><input type="checkbox" data-select-asset="'+escapeHTML(a.id)+'" '+(selectedAssets.has(a.id)?"checked":"")+' aria-label="Selecionar '+escapeHTML(a.name)+'"><span>Selecionar</span></label>';}
+  function selectionStatus(){const n=selectedAssets.size;$("scanPatrimony").textContent=n?"Escanear QR ("+n+")":"Escanear patrimônio";$("clearAssetSelection").hidden=!n;}
+  function photoMarkup(a){const url=safeUrl(a.photoUrl);return url?'<img class="asset-photo" loading="lazy" referrerpolicy="no-referrer" src="'+escapeHTML(url)+'" alt="Foto de '+escapeHTML(a.name)+'">':"";}
+  document.addEventListener("change",e=>{const el=e.target;if(!el.matches("[data-select-asset]"))return;const id=el.dataset.selectAsset;if(el.checked)selectedAssets.add(id);else selectedAssets.delete(id);document.querySelectorAll("[data-select-asset]").forEach(x=>{if(x.dataset.selectAsset===id)x.checked=el.checked;});selectionStatus();});
+  $("clearAssetSelection").addEventListener("click",()=>{selectedAssets.clear();renderInventory();});
   function renderInventory() {
+    for(const id of selectedAssets)if(!state.assets.some(a=>a.id===id))selectedAssets.delete(id);selectionStatus();
     categoryOptions();
     const folder=currentFolder("asset");renderFolderNavigation("asset",folder);
     const query = $("inventorySearch").value.trim().toLocaleLowerCase("pt-BR");
@@ -352,7 +359,7 @@
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
     $("inventoryBody").innerHTML = (folder?rows:expandedFolderRows(state.assets,visibleRoots(rows,state.assets),rows,"asset")).map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
-        <td><input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
+        <td>${selectionBox(a)}<input class="inline-field patrimony-input" data-asset-field="patrimony" data-id="${escapeHTML(a.id)}" aria-label="Número patrimonial" value="${escapeHTML(a.patrimony || "")}" placeholder="Digitar patrimônio"></td>
         <td class="inventory-name-cell"><div class="inventory-name-fields"><input class="inline-field name-field" data-asset-field="name" data-id="${escapeHTML(a.id)}" aria-label="Nome do equipamento" value="${escapeHTML(a.name)}"><input class="inline-field note-field" data-asset-field="notes" data-id="${escapeHTML(a.id)}" value="${escapeHTML(a.notes || "")}" placeholder="Observação (opcional)" aria-label="Observações do equipamento">${childrenPanel(state.assets,a,"asset")}</div></td>
         <td><select class="inline-field" data-asset-field="category" data-id="${escapeHTML(a.id)}">${["Cabos e conexões","Computadores e periféricos","Vídeo e câmeras","Áudio","Energia","Mobiliário","Acessórios","Outros"].map(c=>'<option '+(a.category===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><input class="inline-field qty-input" data-asset-field="quantity" data-id="${escapeHTML(a.id)}" type="number" min="1" step="1" value="${Number(a.quantity)}" aria-label="Quantidade"></td>
@@ -380,7 +387,7 @@
       const items = visibleRoots(rows,state.assets).filter(a => normalized(a) === condition);
       const cards = items.map(a => '<article class="kanban-card inventory-kanban-card" draggable="true" data-inventory-card="' + escapeHTML(a.id) + '">' +
         '<div class="kanban-card-top"><span class="kanban-drag-handle inventory-drag-handle" title="Arrastar equipamento" aria-label="Arrastar equipamento">⠿</span><span class="inventory-category-label">' + escapeHTML(a.category) + '</span><button type="button" class="kanban-edit" data-inventory-edit="' + escapeHTML(a.id) + '" aria-label="Editar equipamento">✎</button></div>' +
-        '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') + inlineFolderTable(state.assets,a,'asset') +
+        selectionBox(a) + photoMarkup(a) + '<h3>' + escapeHTML(a.name) + '</h3>' + hierarchyLabel(state.assets,a) + childrenPanel(state.assets,a,'asset') + inlineFolderTable(state.assets,a,'asset') +
         (a.notes ? '<p class="kanban-note">' + escapeHTML(a.notes) + '</p>' : '') +
         '<div class="inventory-card-meta"><div><small>QUANTIDADE</small><strong>' + Number(a.quantity) + ' un.</strong></div><div><small>PATRIMÔNIO</small><strong>' + escapeHTML(a.patrimony || "Não informado") + '</strong></div></div>' +
         '<label class="inventory-condition-select">Conservação<select data-inventory-condition="' + escapeHTML(a.id) + '">' + inventoryConditions.map(v => '<option' + (v === normalized(a) ? ' selected' : '') + '>' + v + '</option>').join("") + '</select></label>' +
@@ -637,13 +644,13 @@
     $("patrimonyContent").innerHTML='<p>'+used+' vinculados · '+(50-used)+' disponíveis. Associe cada etiqueta à unidade física correta.</p><div class="patrimony-label-grid">'+patrimonyCodes.map(code=>{const a=assignedPatrimony(code);return '<button type="button" class="patrimony-label-button" data-patrimony-code="'+code+'"><strong>'+code+'</strong><span>'+escapeHTML(a?a.name:"Disponível")+'</span></button>';}).join("")+'</div>';
     $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="exportPatrimonyCsv">Exportar 50 links (CSV)</button><button type="button" class="primary-button" id="printPatrimonyLabels">Imprimir etiquetas</button>';
   }
-  function showPatrimony(code){
+  function showPatrimony(code,lookupOnly=false){
     if(!patrimonyCodes.includes(code))return;
     const a=assignedPatrimony(code);
     $("patrimonyTitle").textContent=code;
     const available=state.assets.filter(x=>!String(x.patrimony||"").trim()&&Number(x.quantity)>0);
-    $("patrimonyContent").innerHTML='<div class="patrimony-qr-label"><div class="patrimony-qr" id="singlePatrimonyQr"></div><strong>'+code+'</strong><small>DEPARTAMENTO DE MÍDIA</small></div><a class="folder-item-link" href="'+escapeHTML(patrimonyLink(code))+'">Link permanente</a>'+(a?'<div class="patrimony-info"><h3>'+escapeHTML(a.name)+'</h3><p>'+escapeHTML(a.category)+' · '+escapeHTML(a.condition||"Não informado")+'</p><p>'+escapeHTML(a.notes||"")+'</p></div>':'<p>Etiqueta disponível, ainda não associada.</p><label>Associar a uma unidade<select id="patrimonyAssetSelect"><option value="">Escolher equipamento</option>'+available.map(x=>'<option value="'+escapeHTML(x.id)+'">'+escapeHTML(x.name)+' ('+Number(x.quantity)+' disponíveis)</option>').join("")+'</select></label>');
-    $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="backPatrimonyLabels">Ver todas</button>'+(a?'<button type="button" class="primary-button" data-edit-patrimony="'+escapeHTML(a.id)+'">Editar equipamento</button>':'<button type="button" class="primary-button" data-assign-patrimony="'+code+'">Vincular etiqueta</button>');
+    $("patrimonyContent").innerHTML='<div class="patrimony-qr-label"><div class="patrimony-qr" id="singlePatrimonyQr"></div><strong>'+code+'</strong><small>DEPARTAMENTO DE MÍDIA</small></div><a class="folder-item-link" href="'+escapeHTML(patrimonyLink(code))+'">Link permanente</a>'+(a?'<div class="patrimony-info">'+photoMarkup(a)+'<h3>'+escapeHTML(a.name)+'</h3><p>'+escapeHTML(a.category)+' · '+escapeHTML(a.condition||"Não informado")+'</p><p>'+escapeHTML(a.notes||"")+'</p></div>':lookupOnly?'<p>Etiqueta disponível, ainda não associada.</p>':'<p>Etiqueta disponível, ainda não associada.</p><label>Associar a uma unidade<select id="patrimonyAssetSelect"><option value="">Escolher equipamento</option>'+available.map(x=>'<option value="'+escapeHTML(x.id)+'">'+escapeHTML(x.name)+' ('+Number(x.quantity)+' disponíveis)</option>').join("")+'</select></label>');
+    $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="backPatrimonyLabels">Ver todas</button>'+(a?'<button type="button" class="primary-button" data-edit-patrimony="'+escapeHTML(a.id)+'">Editar equipamento</button>':lookupOnly?'':'<button type="button" class="primary-button" data-assign-patrimony="'+code+'">Vincular etiqueta</button>');
     if(typeof window.QRCode==="function")labelQr($("singlePatrimonyQr"),code);else window.addEventListener("load",()=>{const target=$("singlePatrimonyQr");if(target&&$("patrimonyTitle").textContent===code)labelQr(target,code);},{once:true});
     openModal("patrimonyModal");
   }
@@ -691,10 +698,27 @@
     try{const u=new URL(String(raw).trim()),base=new URL(patrimonyBase);if(u.origin!==base.origin||u.pathname!==base.pathname)return "";code=normalizePatrimony(u.searchParams.get("patrimonio"));}catch(_){}
     return patrimonyCodes.includes(code)?code:"";
   }
+  let scanQueue=[],scanPosition=0,scanUsed=new Set(),scanPaused=false;
+  function queueLabel(){const a=state.assets.find(x=>x.id===scanQueue[scanPosition]);return "Item "+(scanPosition+1)+" de "+scanQueue.length+" — "+(a?.name||"Item removido");}
+  function transferScanned(code){
+    const id=scanQueue[scanPosition],target=state.assets.find(x=>x.id===id),owner=assignedPatrimony(code);
+    if(!target){$("scannerStatus").textContent="Item não encontrado. Cancele e selecione novamente.";return false;}
+    if(scanUsed.has(code)){$("scannerStatus").textContent="Esta etiqueta já foi lida nesta sequência. Use outra.";return false;}
+    if(owner&&owner.id!==id&&!confirm(code+" pertence a "+owner.name+". Transferir para "+target.name+"? O equipamento anterior ficará sem esse código.")){scanPaused=true;$("scannerStatus").textContent="Transferência cancelada. Aponte para outra etiqueta e clique em Continuar."; $("scannerNext").hidden=false;return false;}
+    if(target.patrimony&&normalizePatrimony(target.patrimony)!==code&&!confirm(target.name+" já possui "+target.patrimony+". Substituir por "+code+"? O código anterior ficará disponível.")){scanPaused=true;$("scannerStatus").textContent="Substituição cancelada."; $("scannerNext").hidden=false;return false;}
+    if(owner&&owner.id!==id)owner.patrimony="";
+    if(Number(target.quantity)>1){target.quantity=Number(target.quantity)-1;state.assets.push({...target,id:uid(),quantity:1,patrimony:code});}else target.patrimony=code;
+    scanUsed.add(code);selectedAssets.delete(id);saveState();render();scanPosition++;
+    if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Vinculação concluída: "+scanPosition+" etiquetas.");return true;}
+    scanPaused=true;$("scannerTitle").textContent=queueLabel();$("scannerStatus").textContent=code+" vinculado. Retire a etiqueta anterior da câmera e clique em Continuar.";$("scannerNext").hidden=false;$("scannerManual").value="";return false;
+  }
+  $("scannerNext").addEventListener("click",()=>{scanPaused=false;$("scannerNext").hidden=true;$("scannerStatus").textContent=queueLabel()+" — escaneie a próxima etiqueta.";});
   function acceptScannedPatrimony(raw){
+    if(scanPaused&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
     if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
     if(!cloudReady){$("scannerStatus").textContent="Aguarde a conexão com a planilha antes de consultar ou vincular.";return false;}
+    if(scannerMode==="queue")return transferScanned(code);
     const a=assignedPatrimony(code);
     if(scannerMode==="form"){
       const id=$("assetId").value;
@@ -706,11 +730,12 @@
       $("assetModal").querySelector(".optional-fields").open=true;
       closeModal("scannerModal");showToast(code+" preenchido automaticamente. Salve o equipamento para vincular.");return true;
     }
-    closeModal("scannerModal");showPatrimony(code);return true;
+    closeModal("scannerModal");showPatrimony(code,true);return true;
   }
   async function startScanner(mode){
     stopScanner();const generation=scannerGeneration;scannerMode=mode;
-    $("scannerTitle").textContent=mode==="form"?"Escanear para vincular":"Escanear patrimônio";
+    scanPaused=false;$("scannerNext").hidden=true;
+    $("scannerTitle").textContent=mode==="queue"?queueLabel():mode==="form"?"Escanear para vincular":"Escanear patrimônio";
     $("scannerManual").value="";$("scannerStatus").textContent="Permita o acesso à câmera. Você também pode digitar o código.";
     openModal("scannerModal");
     if(!navigator.mediaDevices?.getUserMedia){$("scannerStatus").textContent="Câmera indisponível neste navegador. Digite o código ou cole o link.";return;}
@@ -737,7 +762,7 @@
       scannerFrame=requestAnimationFrame(frame);
     }catch(_){if(generation===scannerGeneration){stopScanner();$("scannerStatus").textContent="Não foi possível abrir a câmera. Confira a permissão ou digite o código.";}}
   }
-  $("scanPatrimony").addEventListener("click",()=>startScanner("lookup"));
+  $("scanPatrimony").addEventListener("click",()=>{scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
   $("scanAssetPatrimony").addEventListener("click",()=>startScanner("form"));
   $("scannerSubmit").addEventListener("click",()=>acceptScannedPatrimony($("scannerManual").value));
   $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
@@ -750,9 +775,9 @@
     if (!a) return;
     $("assetModalTitle").textContent = "Editar equipamento";
     $("assetId").value = a.id; parentOptions("asset",a.id,a.parentId); $("assetName").value = a.name; $("assetCategory").value = a.category;
-    $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
+    $("assetPhotoUrl").value = a.photoUrl || ""; $("assetQuantity").value = a.quantity; $("assetPatrimony").value = a.patrimony || ""; $("assetUrl").value = a.url || "";
     $("assetCondition").value = a.condition || "Não informado"; $("assetNotes").value = a.notes || "";
-    $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes);
+    $("assetModal").querySelector(".optional-fields").open = Boolean(a.patrimony || a.url || a.notes || a.photoUrl);
     openModal("assetModal");
   }
   function editPurchase(id) {
@@ -933,7 +958,7 @@
   $("assetForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("assetId").value;
-    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),parentId:$("assetParent").value};
+    const record = {id:id || uid(),name:$("assetName").value.trim(),category:$("assetCategory").value,quantity:Math.max(1,Number($("assetQuantity").value)),patrimony:$("assetPatrimony").value.trim(),url:safeUrl($("assetUrl").value),condition:$("assetCondition").value,notes:$("assetNotes").value.trim(),photoUrl:safeUrl($("assetPhotoUrl").value),parentId:$("assetParent").value};
     if (!record.name || !record.category || !Number.isInteger(record.quantity) || record.quantity < 1) return;
     const original=state.assets.find(a=>a.id===id);
     if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
@@ -1262,8 +1287,9 @@
     const params=new URLSearchParams(location.search),view=params.get("aba"),id=params.get("pasta");
     const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";
     if(kind&&id){const list=kind==="asset"?state.assets:state.purchases;if(list.some(x=>x.id===id&&!x.parentId)){previousFolderView[kind]=kind==="asset"?inventoryView:purchaseView;activeFolder[kind]=id;}}
+    try{const ids=JSON.parse(params.get("selecionados")||"[]");if(Array.isArray(ids))ids.forEach(id=>{if(state.assets.some(a=>a.id===id))selectedAssets.add(id);});}catch(_){}
     // Remove one-time navigation parameters, retaining permanent QR links.
-    if(params.has("aba")||params.has("pasta")||params.has("_refresh")){const url=new URL(location.href);["aba","pasta","_refresh"].forEach(k=>url.searchParams.delete(k));try{history.replaceState(null,"",url.href);}catch(_){}}
+    if(params.has("aba")||params.has("pasta")||params.has("_refresh")){const url=new URL(location.href);["aba","pasta","_refresh","selecionados"].forEach(k=>url.searchParams.delete(k));try{history.replaceState(null,"",url.href);}catch(_){}}
   }
   bindInventoryKanban();
   restoreRefreshView();

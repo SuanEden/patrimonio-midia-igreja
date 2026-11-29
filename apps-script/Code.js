@@ -2,7 +2,7 @@
 const SPREADSHEET_NAME='Patrimônio da Mídia';
 const SPREADSHEET_ID='1t4sq9QJ-I9REYP5O_jXXSul_pJV7ZFTsrswuz2-KviI';
 const SHEETS={
- assets:{name:'Patrimônios',headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','ID do item principal']},
+ assets:{name:'Patrimônios',headers:['ID','Equipamento','Categoria','Quantidade','Número patrimonial','Conservação','Link','Observações','ID do item principal','URL da foto']},
  purchases:{name:'Compras',headers:['ID','Item','Prioridade','Quantidade','Valor unitário','Situação','Link','Observações','ID do item principal']}
 };
 function doGet(e){
@@ -36,7 +36,15 @@ function saveState_(data){
    const parents=new Map(data[kind].map(r=>[String(r.id),r.parentId]));
    for(const r of data[kind])if(r.parentId&&parents.get(r.parentId))throw new Error('A hierarquia permite apenas um nível de subitens.');
   }
-  writeSheet_(ss,SHEETS.assets,data.assets.map(a=>[a.id||'',a.name||'',a.category||'',Number(a.quantity)||1,a.patrimony||'',a.condition||'Não informado',a.url||'',a.notes||'',a.parentId||'']));
+  const oldPhotos=new Map(existing.assets.map(a=>[a.id,a.photoUrl]));
+  const seen=new Set();
+  for(const a of data.assets){
+   const code=String(a.patrimony||'').trim().toUpperCase();
+   if(code){if(seen.has(code)||Number(a.quantity)!==1)throw new Error('Patrimônio duplicado ou quantidade inválida: '+code);seen.add(code);}
+   if(!Object.prototype.hasOwnProperty.call(a,'photoUrl'))a.photoUrl=oldPhotos.get(String(a.id))||'';
+   if(a.photoUrl&&!/^https?:\/\//i.test(String(a.photoUrl)))throw new Error('URL de foto inválida.');
+  }
+  writeSheet_(ss,SHEETS.assets,data.assets.map(a=>[a.id||'',a.name||'',a.category||'',Number(a.quantity)||1,a.patrimony||'',a.condition||'Não informado',a.url||'',a.notes||'',a.parentId||'',a.photoUrl||'']));
   writeSheet_(ss,SHEETS.purchases,data.purchases.map(p=>[p.id||'',p.name||'',p.priority||'Média',Number(p.quantity)||1,Number(p.value)||0,p.status||'Pendente',p.url||'',p.notes||'',p.parentId||'']));
  }finally{lock.releaseLock();}
 }
@@ -51,7 +59,7 @@ function doPost(e){
 function readState_(){
  const ss=getSpreadsheet_();
  return {
-  assets:readSheet_(ss,SHEETS.assets).map(r=>({id:String(r[0]),name:String(r[1]),category:String(r[2]),quantity:Number(r[3])||1,patrimony:String(r[4]||''),condition:String(r[5]||'Não informado'),url:String(r[6]||''),notes:String(r[7]||''),parentId:String(r[8]||'')})),
+  assets:readSheet_(ss,SHEETS.assets).map(r=>({id:String(r[0]),name:String(r[1]),category:String(r[2]),quantity:Number(r[3])||1,patrimony:String(r[4]||''),condition:String(r[5]||'Não informado'),url:String(r[6]||''),notes:String(r[7]||''),parentId:String(r[8]||''),photoUrl:String(r[9]||'')})),
   purchases:readSheet_(ss,SHEETS.purchases).map(r=>({id:String(r[0]),name:String(r[1]),priority:String(r[2]||'Média'),quantity:Number(r[3])||1,value:Number(r[4])||0,status:String(r[5]||'Pendente'),url:String(r[6]||''),notes:String(r[7]||''),parentId:String(r[8]||'')}))
  };
 }
