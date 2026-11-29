@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.8.1";
+  const APP_VERSION = "1.8.2";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -66,17 +66,27 @@
   let syncTimer;
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
+  const PENDING_KEY="midia-pending-v1";
+  let lastCloudState=null, pendingBase=null, syncConflict=false;
+  try{const pending=JSON.parse(localStorage.getItem(PENDING_KEY)||"null");if(pending?.base&&pending?.state){pendingBase=pending.base;state=pending.state;unsynced=true;}}catch(_){}
+  function persistPending(){localStorage.setItem(STORAGE_KEY,JSON.stringify(state));if(pendingBase)localStorage.setItem(PENDING_KEY,JSON.stringify({base:pendingBase,state}));}
+  function sameRecord(a,b){return JSON.stringify(a,Object.keys(a||{}).sort())===JSON.stringify(b,Object.keys(b||{}).sort());}
+  function mergePending(remote,base,local){const merged={};for(const k of ["assets","purchases"]){const before=new Map(base[k].map(x=>[x.id,x])),after=new Map(local[k].map(x=>[x.id,x])),result=new Map(remote[k].map(x=>[x.id,x]));for(const id of new Set([...before.keys(),...after.keys()])){const old=before.get(id),next=after.get(id),current=result.get(id);if(sameRecord(old,next))continue;if(!sameRecord(old,current)&&!sameRecord(next,current))throw Error("Conflito no cadastro "+(next?.name||old?.name||id)+". Exporte um backup antes de reconciliar.");if(next)result.set(id,next);else result.delete(id);}merged[k]=[...result.values()];}const codes=new Set();for(const a of merged.assets){const code=String(a.patrimony||"").trim().toUpperCase();if(code){if(codes.has(code)||Number(a.quantity)!==1)throw Error("Conflito patrimonial: "+code);codes.add(code);}}return merged;}
+  function canWorkLocally(){return !!lastCloudState||!!pendingBase||cloudReady;}
+  try{const snapshot=JSON.parse(localStorage.getItem("midia-last-cloud-v1")||"null");if(Array.isArray(snapshot?.assets)&&Array.isArray(snapshot?.purchases))lastCloudState=snapshot;}catch(_){}
   function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
   $("appVersion").addEventListener("click",refreshSystem);
   function saveState() {
+    if(!unsynced)pendingBase=lastCloudState?JSON.parse(JSON.stringify(lastCloudState)):null;
     unsynced=true;editSerial++;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      persistPending();
       document.querySelector(".save-state").innerHTML = cloudReady
         ? "<i></i> Salvo neste dispositivo"
         : "<i></i> Salvo localmente · aguardando nuvem";
       clearTimeout(syncTimer);
       if (cloudReady) syncTimer = setTimeout(syncToCloud, 700);
+      else if(pendingBase&&!syncConflict)loadFromCloud();
     } catch (error) {
       showToast("Não foi possível salvar. Exporte um backup e libere espaço no navegador.");
       console.error(error);
@@ -85,7 +95,7 @@
   function syncToCloud() {
     if (!cloudReady) return;
     if(savingCloud){syncTimer=setTimeout(syncToCloud,700);return;}
-    savingCloud=true;const sentSerial=editSerial;
+    savingCloud=true;const sentSerial=editSerial;const sentState=JSON.parse(JSON.stringify(state));
     const callback = "midiaSave_" + Date.now();
     const tag = document.createElement("script");
     let finished = false;
@@ -101,11 +111,13 @@
       finish();
       savingCloud=false;
       if (response && response.ok) {
-        if(sentSerial===editSerial)unsynced=false;
+        lastCloudState=sentState;try{localStorage.setItem("midia-last-cloud-v1",JSON.stringify(sentState));}catch(_){}
+        if(sentSerial===editSerial){unsynced=false;pendingBase=null;try{localStorage.removeItem(PENDING_KEY);}catch(_){}}else{pendingBase=sentState;try{persistPending();}catch(_){}clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,700);}
         document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
       } else {
         document.querySelector(".save-state").innerHTML = "<i></i> Falha ao salvar na nuvem";
         showToast("Falha ao salvar na planilha: " + (response && response.error ? response.error : "resposta inválida"));
+        cloudReady=false;setTimeout(loadFromCloud,5000);
       }
     };
     tag.id = callback;
@@ -113,13 +125,13 @@
       finish();savingCloud=false;
       cloudReady = false;
       document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
-      showToast("Não foi possível conectar ao Google Sheets. A alteração ficou salva somente neste dispositivo.");
+      showToast("Alteração local pendente de sincronização.");setTimeout(loadFromCloud,5000);
     };
     const timeout = setTimeout(() => {
       finish();savingCloud=false;
       cloudReady = false;
       document.querySelector(".save-state").innerHTML = "<i></i> Tempo esgotado ao conectar à nuvem";
-      showToast("A nuvem não respondeu. Os dados locais foram preservados.");
+      showToast("Alteração local pendente de sincronização.");setTimeout(loadFromCloud,5000);
     }, 15000);
     tag.src = API_URL + "?action=save&data=" + encodeURIComponent(JSON.stringify(state)) + "&callback=" + callback;
     document.head.appendChild(tag);
@@ -146,7 +158,8 @@
   function loadFromCloud(){
     if(cloudReady)return Promise.resolve(true);
     if(cloudLoadPromise)return cloudLoadPromise;
-    if(unsynced){cloudError="Existem alterações locais pendentes. Exporte um backup antes de reconectar.";return Promise.resolve(false);}
+    if(syncConflict)return Promise.resolve(false);
+    if(unsynced&&!pendingBase){cloudError="Alterações locais sem base verificada. Exporte um backup.";return Promise.resolve(false);}
     clearTimeout(cloudRetryTimer);
     document.querySelector(".save-state").textContent="Conectando ao Google Sheets…";
     cloudLoadPromise=(async()=>{
@@ -154,19 +167,21 @@
         const response=await requestCloudState();
         if(!response?.ok)throw new Error(response?.error||"Resposta inválida do servidor.");
         if(!Array.isArray(response.state?.assets)||!Array.isArray(response.state?.purchases))throw new Error("Formato de dados inválido.");
-        if(unsynced)throw new Error("Alterações locais pendentes; não foi possível substituir os dados.");
-        state={assets:response.state.assets,purchases:response.state.purchases};
+        const remote={assets:response.state.assets,purchases:response.state.purchases};
+        if(unsynced){try{state=mergePending(remote,pendingBase,state);pendingBase=remote;}catch(e){syncConflict=true;throw e;}}else state=remote;
+        lastCloudState=remote;try{localStorage.setItem("midia-last-cloud-v1",JSON.stringify(remote));persistPending();}catch(_){}
         cloudReady=true;cloudError="";cloudRetryCount=0;
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
         restoreRefreshFolder();render();
         if($("scannerModal").classList.contains("hidden"))openPatrimonyFromUrl();
-        document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
+        document.querySelector(".save-state").textContent=unsynced?"Alterações locais · sincronizando":"Sincronizado com Google Sheets";
+        if(unsynced){clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,700);}
         return true;
       }catch(error){
         cloudReady=false;cloudError=String(error.message||error);
         document.querySelector(".save-state").textContent="Falha na conexão · clique para reconectar";
         document.querySelector(".save-state").title=cloudError;
-        if(!unsynced&&cloudRetryCount<3){cloudRetryCount++;cloudRetryTimer=setTimeout(loadFromCloud,Math.min(15000,2000*cloudRetryCount));}
+        if(!syncConflict&&(!unsynced||pendingBase)&&cloudRetryCount<3){cloudRetryCount++;cloudRetryTimer=setTimeout(loadFromCloud,Math.min(15000,2000*cloudRetryCount));}
         return false;
       }finally{cloudLoadPromise=null;}
     })();
@@ -667,7 +682,7 @@
     if(patrimonyCodes.includes(code))showPatrimony(code);
   }
   function assignPatrimony(code,id){
-    if(!cloudReady){showToast("Conecte à planilha antes de vincular etiquetas.");return;}
+    if(!canWorkLocally()){showToast("Carregue a lista real uma vez antes de vincular.");loadFromCloud();return;}
     const a=state.assets.find(x=>x.id===id);
     if(!a||a.patrimony||assignedPatrimony(code)||!patrimonyCodes.includes(code))return;
     if(!confirm("Vincular "+code+" permanentemente a uma unidade de "+a.name+"?"))return;
@@ -725,7 +740,7 @@
     if(scanPaused&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
     if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
-    if(!cloudReady){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
+    if(!canWorkLocally()){$("scannerStatus").textContent="Primeiro acesso: é necessário carregar a lista real uma vez. Reconectando…";loadFromCloud();return false;}
     if(scannerMode==="queue")return transferScanned(code);
     const a=assignedPatrimony(code);
     if(scannerMode==="form"){
