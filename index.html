@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=20261129-17">
+  <link rel="stylesheet" href="style.css?v=20261129-18">
 </head>
 <body>
   <div class="app-shell">
@@ -39,9 +39,14 @@
         <button class="nav-link" data-view="purchases"><span class="nav-icon">＋</span> Plano de compras <span class="nav-count" id="purchaseNavCount">0</span></button>
       </nav>
       <div class="sidebar-bottom"><div class="side-label tools-label">FERRAMENTAS</div>
-        <div class="side-note"><span class="status-dot"></span><div><strong>Dados neste dispositivo</strong><small>Salvamento automático ativo</small></div></div>
-        <button class="nav-link" id="backupButton"><span class="nav-icon">⇩</span> Exportar backup</button>
-        <label class="nav-link import-label"><span class="nav-icon">⇧</span> Importar backup<input type="file" id="importFile" accept="application/json"></label>
+        <details class="data-tools">
+          <summary class="side-note"><span class="status-dot"></span><div><strong>Dados neste dispositivo</strong><small>Salvamento automático ativo</small></div><span class="data-tools-chevron" aria-hidden="true">⌄</span></summary>
+          <div class="data-tools-content">
+            <button type="button" class="nav-link" id="backupButton"><span class="nav-icon">⇩</span> Exportar backup</button>
+            <button type="button" class="nav-link" id="importBackupButton"><span class="nav-icon">⇧</span> Importar backup</button>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+          </div>
+        </details>
       </div>
       <div class="sidebar-footer">CONTROLE INTERNO · MÍDIA</div>
     </aside>
@@ -140,7 +145,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="script.js?v=20261129-17"></script>
+  <script src="script.js?v=20261129-18"></script>
   <script src="ui-controls.js?v=20261128-5"></script>
 </body>
 </html>

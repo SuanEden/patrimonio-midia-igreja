@@ -679,3 +679,16 @@ html[data-theme="dark"]{--muted:#bdbed7;--muted-2:#a9abca}
  .mobile-nav button span{font-size:12px}
  .kanban-card-values small,.kanban-card-values strong,.kanban-card-values .kanban-total strong{font-size:13px}
 }
+
+/* Keep backup controls nested inside one expandable data card. */
+.data-tools{margin:0 2px 10px;border:1px solid #ffffff20;border-radius:11px;background:#ffffff08;overflow:hidden}
+.data-tools>.side-note{margin:0;border:0;border-radius:0;background:transparent;cursor:pointer;padding:12px 10px;list-style:none;gap:9px;min-width:0}
+.data-tools>.side-note::-webkit-details-marker{display:none}
+.data-tools>.side-note>div{flex:1;min-width:0}
+.data-tools>.side-note strong{font-size:14px;line-height:1.35}
+.data-tools>.side-note small{font-size:13px;line-height:1.35}
+.data-tools-chevron{flex:none;color:#b9bad4;font-size:17px;transition:transform .15s}
+.data-tools[open] .data-tools-chevron{transform:rotate(180deg)}
+.data-tools-content{display:grid;gap:4px;padding:6px;border-top:1px solid #ffffff20}
+.data-tools-content .nav-link{font-size:14px;min-height:44px;line-height:1.4;white-space:normal}
+.data-tools summary:focus-visible{outline:2px solid #a99cff;outline-offset:-2px}
