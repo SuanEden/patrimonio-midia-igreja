@@ -692,3 +692,25 @@ html[data-theme="dark"]{--muted:#bdbed7;--muted-2:#a9abca}
 .data-tools-content{display:grid;gap:4px;padding:6px;border-top:1px solid #ffffff20}
 .data-tools-content .nav-link{font-size:14px;min-height:44px;line-height:1.4;white-space:normal}
 .data-tools summary:focus-visible{outline:2px solid #a99cff;outline-offset:-2px}
+
+/* Compact priority symbols and more descriptive condition labels. */
+.condition-line{grid-template-columns:minmax(112px,auto) minmax(0,1fr) 28px;gap:10px;font-size:14px}
+.condition-name{white-space:normal;overflow-wrap:normal;line-height:1.4}
+.condition-good .track span{background:var(--success)}
+.condition-regular .track span,.condition-maintenance .track span{background:var(--warning)}
+.condition-damaged .track span{background:var(--danger)}
+.condition-unrated .track span{background:var(--muted)}
+.purchase-table .purchase-priority-col{width:6%}
+.purchase-table .purchase-item-col{width:30%}
+.purchase-table .priority-heading,.purchase-table .purchase-priority-cell{text-align:center}
+.priority-trigger{display:inline-flex;align-items:center;justify-content:center;min-width:36px;width:100%;max-width:42px;height:40px;border:1px solid currentColor;border-radius:8px;cursor:pointer}
+.priority-high{color:var(--danger);background:var(--danger-soft)}
+.priority-medium{color:var(--warning);background:var(--warning-soft)}
+.priority-low{color:var(--info);background:var(--info-soft)}
+.priority-popup{position:fixed;z-index:200;width:200px;max-width:calc(100vw - 16px);display:grid;gap:5px;padding:9px;background:var(--surface);color:var(--text);border:1px solid var(--border-strong);border-radius:12px;box-shadow:var(--shadow-lg)}
+.priority-popup-title{padding:3px 5px;font-size:13px;font-weight:700;color:var(--muted)}
+.priority-choice{display:flex;align-items:center;gap:10px;min-height:42px;border:1px solid transparent;border-radius:8px;padding:8px 10px;text-align:left;font-size:14px;font-weight:700}
+.priority-choice:hover,.priority-choice[aria-pressed="true"]{border-color:currentColor}
+.priority-selected{margin-left:auto}
+@media(max-width:1250px){.purchase-table .purchase-priority-cell{text-align:left}}
+@media(max-width:420px){.condition-line{grid-template-columns:minmax(105px,auto) minmax(0,1fr) 24px;gap:7px}}
