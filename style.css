@@ -451,13 +451,20 @@ tbody tr:hover{background:var(--surface-2)}
   .table-panel tr.expanded td::before{display:block;color:var(--muted);font-size:8px;font-weight:800;letter-spacing:.6px}
   .table-panel tr.expanded td.mobile-card-summary{grid-column:1/-1;padding:0 0 10px;border-bottom:1px solid var(--border)}
   .table-panel tr.expanded td.mobile-card-summary::before{display:none}
-  .table-panel tr.expanded td:nth-child(1)::before{content:"PATRIMÔNIO / PRIORIDADE"}
-  .table-panel tr.expanded td:nth-child(2)::before{content:"EQUIPAMENTO / ITEM"}
-  .table-panel tr.expanded td:nth-child(3)::before{content:"CATEGORIA / QUANTIDADE"}
-  .table-panel tr.expanded td:nth-child(4)::before{content:"QUANTIDADE / VALOR UNITÁRIO"}
-  .table-panel tr.expanded td:nth-child(5)::before{content:"CONSERVAÇÃO / TOTAL"}
-  .table-panel tr.expanded td:nth-child(6)::before{content:"LINK / SITUAÇÃO"}
-  .table-panel tr.expanded td:nth-child(7)::before{content:"AÇÕES / LINK"}
+  #view-inventory .table-panel tr.expanded td:nth-child(1)::before{content:"Nº PATRIMONIAL"}
+  #view-inventory .table-panel tr.expanded td:nth-child(2)::before{content:"EQUIPAMENTO"}
+  #view-inventory .table-panel tr.expanded td:nth-child(3)::before{content:"CATEGORIA"}
+  #view-inventory .table-panel tr.expanded td:nth-child(4)::before{content:"QUANTIDADE"}
+  #view-inventory .table-panel tr.expanded td:nth-child(5)::before{content:"CONSERVAÇÃO"}
+  #view-inventory .table-panel tr.expanded td:nth-child(6)::before{content:"LINK / REFERÊNCIA"}
+  #view-inventory .table-panel tr.expanded td:nth-child(7)::before{content:"AÇÕES"}
+  #view-purchases .table-panel tr.expanded td:nth-child(1)::before{content:"PRIORIDADE"}
+  #view-purchases .table-panel tr.expanded td:nth-child(2)::before{content:"ITEM / DESCRIÇÃO"}
+  #view-purchases .table-panel tr.expanded td:nth-child(3)::before{content:"QUANTIDADE"}
+  #view-purchases .table-panel tr.expanded td:nth-child(4)::before{content:"VALOR UNITÁRIO"}
+  #view-purchases .table-panel tr.expanded td:nth-child(5)::before{content:"TOTAL"}
+  #view-purchases .table-panel tr.expanded td:nth-child(6)::before{content:"SITUAÇÃO"}
+  #view-purchases .table-panel tr.expanded td:nth-child(7)::before{content:"LINK DO PRODUTO"}
   .table-panel tr.expanded td:nth-child(8){grid-column:1/-1;flex-direction:row;justify-content:flex-end}
   .table-panel tr.expanded .inline-field{width:100%;min-width:0;min-height:42px;padding:9px 10px;background:var(--surface-2);color:var(--text);font-size:13px}
   .table-panel tr.expanded .name-field{font-weight:800}
