@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.8.0";
+  const APP_VERSION = "1.8.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -124,48 +124,56 @@
     tag.src = API_URL + "?action=save&data=" + encodeURIComponent(JSON.stringify(state)) + "&callback=" + callback;
     document.head.appendChild(tag);
   }
-  function loadFromCloud() {
-    const callback = "midiaCloud_" + Date.now();
-    const tag = document.createElement("script");
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      delete window[callback];
-      tag.remove();
-    };
-    window[callback] = response => {
-      finish();
-      if (!response || !response.ok || !response.state ||
-          !Array.isArray(response.state.assets) || !Array.isArray(response.state.purchases)) {
-        cloudReady = false;
-        document.querySelector(".save-state").innerHTML = "<i></i> Falha ao carregar nuvem";
-        showToast("A nuvem respondeu, mas os dados recebidos estão em formato inválido.");
-        return;
-      }
-      state = {assets: response.state.assets, purchases: response.state.purchases};
-      cloudReady = true;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      restoreRefreshFolder();
-      render();
-      openPatrimonyFromUrl();
-      document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
-    };
-    tag.id = callback;
-    tag.onerror = () => {
-      finish();
-      cloudReady = false;
-      document.querySelector(".save-state").innerHTML = "<i></i> Falha ao conectar à nuvem";
-    };
-    const timeout = setTimeout(() => {
-      finish();
-      cloudReady = false;
-      document.querySelector(".save-state").innerHTML = "<i></i> Tempo esgotado ao conectar à nuvem";
-    }, 15000);
-    tag.src = API_URL + "?callback=" + callback;
-    document.head.appendChild(tag);
+  let cloudLoadPromise=null, cloudError="", cloudRetryTimer=null, cloudRetryCount=0;
+  function requestCloudState(){
+    return new Promise((resolve,reject)=>{
+      const callback="midiaCloud_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
+      const tag=document.createElement("script");let done=false;
+      const finish=(error,response)=>{
+        if(done)return;done=true;clearTimeout(timeout);tag.remove();
+        // Late JSONP responses must not raise a missing-callback exception.
+        window[callback]=()=>{};setTimeout(()=>delete window[callback],60000);
+        if(error)reject(error);else resolve(response);
+      };
+      window[callback]=response=>finish(null,response);
+      tag.onerror=()=>finish(new Error("Não foi possível acessar o Apps Script."));
+      tag.onload=()=>{if(!done)finish(new Error("O servidor não retornou o callback esperado. Confira a publicação e as permissões."));};
+      const timeout=setTimeout(()=>finish(new Error("Tempo de resposta excedido (30 s).")),30000);
+      const url=new URL(API_URL);url.searchParams.set("callback",callback);url.searchParams.set("_",String(Date.now()));
+      tag.src=url.href;document.head.appendChild(tag);
+    });
   }
+  function loadFromCloud(){
+    if(cloudReady)return Promise.resolve(true);
+    if(cloudLoadPromise)return cloudLoadPromise;
+    if(unsynced){cloudError="Existem alterações locais pendentes. Exporte um backup antes de reconectar.";return Promise.resolve(false);}
+    clearTimeout(cloudRetryTimer);
+    document.querySelector(".save-state").textContent="Conectando ao Google Sheets…";
+    cloudLoadPromise=(async()=>{
+      try{
+        const response=await requestCloudState();
+        if(!response?.ok)throw new Error(response?.error||"Resposta inválida do servidor.");
+        if(!Array.isArray(response.state?.assets)||!Array.isArray(response.state?.purchases))throw new Error("Formato de dados inválido.");
+        if(unsynced)throw new Error("Alterações locais pendentes; não foi possível substituir os dados.");
+        state={assets:response.state.assets,purchases:response.state.purchases};
+        cloudReady=true;cloudError="";cloudRetryCount=0;
+        try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
+        restoreRefreshFolder();render();
+        if($("scannerModal").classList.contains("hidden"))openPatrimonyFromUrl();
+        document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
+        return true;
+      }catch(error){
+        cloudReady=false;cloudError=String(error.message||error);
+        document.querySelector(".save-state").textContent="Falha na conexão · clique para reconectar";
+        document.querySelector(".save-state").title=cloudError;
+        if(!unsynced&&cloudRetryCount<3){cloudRetryCount++;cloudRetryTimer=setTimeout(loadFromCloud,Math.min(15000,2000*cloudRetryCount));}
+        return false;
+      }finally{cloudLoadPromise=null;}
+    })();
+    return cloudLoadPromise;
+  }
+  document.querySelector(".save-state").addEventListener("click",()=>{cloudRetryCount=0;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});});
+  window.addEventListener("online",()=>{cloudRetryCount=0;loadFromCloud();});
   function showToast(message) {
     const toast = $("toast");
     toast.textContent = message;
@@ -717,7 +725,7 @@
     if(scanPaused&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
     if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
-    if(!cloudReady){$("scannerStatus").textContent="Aguarde a conexão com a planilha antes de consultar ou vincular.";return false;}
+    if(!cloudReady){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
     if(scannerMode==="queue")return transferScanned(code);
     const a=assignedPatrimony(code);
     if(scannerMode==="form"){
@@ -764,6 +772,7 @@
   }
   $("scanPatrimony").addEventListener("click",()=>{scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
   $("scanAssetPatrimony").addEventListener("click",()=>startScanner("form"));
+  $("scannerReconnect").addEventListener("click",async()=>{cloudRetryCount=0;$("scannerStatus").textContent="Reconectando…";const ok=await loadFromCloud();$("scannerStatus").textContent=ok?"Conectado. Escaneie ou confirme o código.":"Falha: "+cloudError;});
   $("scannerSubmit").addEventListener("click",()=>acceptScannedPatrimony($("scannerManual").value));
   $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
   window.addEventListener("pagehide",stopScanner);
