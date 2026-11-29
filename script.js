@@ -2,7 +2,7 @@
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
   const THEME_KEY = "midia-patrimonio-theme";
-  const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view";
+  const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
   const APP_VERSION = "1.3.5";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
