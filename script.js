@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.7.1";
+  const APP_VERSION = "1.7.2";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -66,7 +66,7 @@
   let syncTimer;
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
-  function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
+  function refreshSystem(){if(unsynced||savingCloud){showToast("Aguarde a sincronização antes de atualizar. Se houver falha, exporte um backup.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);}
   $("appVersion").addEventListener("click",refreshSystem);
   function saveState() {
     unsynced=true;editSerial++;
@@ -147,6 +147,7 @@
       state = {assets: response.state.assets, purchases: response.state.purchases};
       cloudReady = true;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      restoreRefreshFolder();
       render();
       openPatrimonyFromUrl();
       document.querySelector(".save-state").innerHTML = "<i></i> Sincronizado com Google Sheets";
@@ -329,6 +330,7 @@
       else button.removeAttribute("aria-current");
     });
     $("breadcrumbCurrent").textContent = labels[name];
+    try{sessionStorage.setItem("midia-active-view",name);}catch(_){}
     $("sidebar").classList.remove("open");
     window.scrollTo({top:0,behavior:"smooth"});
     if (document.body.classList.contains("presentation-mode")) exitPresentation();
@@ -1251,7 +1253,20 @@
   document.addEventListener("fullscreenchange",() => { if (!document.fullscreenElement && document.body.classList.contains("presentation-mode")) exitPresentation(); });
 
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
+  function restoreRefreshView(){
+    const params=new URLSearchParams(location.search);let view=params.get("aba");
+    if(!view){try{view=sessionStorage.getItem("midia-active-view");}catch(_){}}
+    if(["overview","inventory","purchases"].includes(view))setView(view);
+  }
+  function restoreRefreshFolder(){
+    const params=new URLSearchParams(location.search),view=params.get("aba"),id=params.get("pasta");
+    const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";
+    if(kind&&id){const list=kind==="asset"?state.assets:state.purchases;if(list.some(x=>x.id===id&&!x.parentId)){previousFolderView[kind]=kind==="asset"?inventoryView:purchaseView;activeFolder[kind]=id;}}
+    // Remove one-time navigation parameters, retaining permanent QR links.
+    if(params.has("aba")||params.has("pasta")||params.has("_refresh")){const url=new URL(location.href);["aba","pasta","_refresh"].forEach(k=>url.searchParams.delete(k));try{history.replaceState(null,"",url.href);}catch(_){}}
+  }
   bindInventoryKanban();
+  restoreRefreshView();
   render();
   loadFromCloud();
 })();
