@@ -714,3 +714,7 @@ html[data-theme="dark"]{--muted:#bdbed7;--muted-2:#a9abca}
 .priority-selected{margin-left:auto}
 @media(max-width:1250px){.purchase-table .purchase-priority-cell{text-align:left}}
 @media(max-width:420px){.condition-line{grid-template-columns:minmax(105px,auto) minmax(0,1fr) 24px;gap:7px}}
+
+/* Current version remains visible in the sticky header. */
+.topbar>.app-version{flex:none;display:inline-flex;align-items:center;min-height:30px;padding:4px 9px;border:1px solid var(--border);border-radius:8px;color:var(--muted);background:var(--surface);font-size:13px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:0}
+@media(max-width:760px){.topbar>.app-version{font-size:12px;min-height:27px;padding:3px 6px}.topbar .breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1}.topbar{gap:5px}}

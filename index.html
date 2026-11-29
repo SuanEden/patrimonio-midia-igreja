@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=20261129-19">
+  <link rel="stylesheet" href="style.css?v=20261129-20">
 </head>
 <body>
   <div class="app-shell">
@@ -55,6 +55,7 @@
       <header class="topbar">
         <button class="mobile-menu" id="mobileMenu" aria-label="Abrir menu">☰</button>
         <div class="breadcrumb">Mídia <span>/</span> <strong id="breadcrumbCurrent">Visão geral</strong></div>
+        <span class="app-version" id="appVersion" aria-label="Versão do sistema">v1.5.5</span>
         <div class="top-actions">
           <span class="save-state" role="status" aria-live="polite"><i></i> Salvo neste dispositivo</span>
           <button class="share-button" id="shareButton" type="button"><span aria-hidden="true">↗</span> Compartilhar</button>
@@ -110,7 +111,7 @@
         <div id="purchaseKanbanView" class="purchase-display" hidden><div id="purchaseKanban" class="purchase-kanban"></div></div>
         <div class="table-note"><span>ⓘ</span> Informe o valor unitário estimado. O sistema calcula o total automaticamente pela quantidade.</div>
       </section>
-      <footer class="main-footer"><span>MÍDIA <b>·</b> GESTÃO PATRIMONIAL</span><span id="footerYear"></span><span class="app-version" id="appVersion">VERSÃO 1.1.0</span></footer>
+      <footer class="main-footer"><span>MÍDIA <b>·</b> GESTÃO PATRIMONIAL</span><span id="footerYear"></span></footer>
     <nav class="mobile-nav" aria-label="Navegação principal"><button data-view="overview" class="active">⌂<span>Início</span></button><button data-view="inventory">▤<span>Inventário</span></button><button data-view="purchases">＋<span>Compras</span></button><button id="mobileSettings" type="button" aria-label="Abrir ferramentas">☰<span>Mais</span></button></nav></main>
   </div>
 
@@ -145,7 +146,7 @@
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="script.js?v=20261129-19"></script>
+  <script src="script.js?v=20261129-20"></script>
   <script src="ui-controls.js?v=20261128-5"></script>
 </body>
 </html>
