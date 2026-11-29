@@ -488,3 +488,25 @@ tbody tr:hover{background:var(--surface-2)}
   .table-panel tr.expanded{gap:8px;padding:10px}
   .page-heading-actions .primary-button{padding:8px;font-size:8px}
 }
+
+/* Formulários com progressão: essencial primeiro, complementos sob demanda */
+.form-section{display:grid;gap:11px;margin:2px 0 16px}
+.form-section-title{color:var(--muted);font-size:8px;font-weight:800;letter-spacing:1.2px}
+.modal-heading p{max-width:390px;margin-top:5px;color:var(--muted);font-size:10px;line-height:1.5}
+.optional-fields{margin:8px 0 16px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}
+.optional-fields summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;color:var(--text);font-size:10px;font-weight:800;cursor:pointer;list-style:none}
+.optional-fields summary::-webkit-details-marker{display:none}
+.optional-fields summary:after{content:"＋";color:var(--primary);font-size:16px}
+.optional-fields[open] summary:after{content:"−"}
+.optional-fields summary span{margin-left:auto;color:var(--muted);font-size:8px;font-weight:500;text-align:right}
+.optional-fields-content{display:grid;gap:4px;padding:0 12px 10px;border-top:1px solid var(--border)}
+.optional-fields-content label{margin:10px 0}
+.purchase-live-total{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2px;padding:12px 13px;border:1px solid var(--primary);border-radius:10px;background:var(--primary-soft)}
+.purchase-live-total span{color:var(--muted);font-size:10px;font-weight:700}
+.purchase-live-total strong{color:var(--primary);font:800 18px Manrope;font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+  .modal-heading p{font-size:11px}
+  .optional-fields summary{min-height:46px}
+  .optional-fields summary span{max-width:44%}
+  .purchase-live-total{padding:13px}
+}
