@@ -11,13 +11,11 @@ const SHEETS = {
 
 function doGet(e) {
   const p = e && e.parameter || {};
-  if (p.action === 'save') {
-    return output_({ok:false,error:'Este endpoint legado não aceita mais gravações sem controle de revisão. Abra a aplicação hospedada no Google Apps Script.'}, p.callback);
-  }
-  // Compatibilidade com o frontend legado: chamadas JSONP continuam recebendo dados.
-  if (p.callback) {
-    try { return output_({ok:true,state:readState_(),revision:getRevision_()}, p.callback); }
-    catch (err) { return output_({ok:false,error:String(err.message || err)}, p.callback); }
+  if (p.action === 'save' || p.callback) {
+    return ContentService.createTextOutput(JSON.stringify({
+      ok:false,
+      error:'A API JSONP legada foi desativada. Abra a aplicação pelo Web App do Google Apps Script.'
+    })).setMimeType(ContentService.MimeType.JSON);
   }
   return HtmlService.createTemplateFromFile('index').evaluate()
     .setTitle('Patrimônio da Mídia')
@@ -300,13 +298,7 @@ function appendSnapshot_(revision, snapshot) {
   if (last > maxSnapshots + 1) sh.deleteRows(2, last - maxSnapshots - 1);
 }
 
-function output_(value, callback) {
-  const payload = JSON.stringify(value);
-  if (callback && /^[A-Za-z_$][0-9A-Za-z_$.]*$/.test(callback)) {
-    return ContentService.createTextOutput(callback + '(' + payload + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
-  }
-  return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
-}
+
 
 
 /** Retorna versões anteriores sem expor o JSON completo ao cliente. */
