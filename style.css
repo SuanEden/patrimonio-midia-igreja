@@ -919,3 +919,51 @@ html[data-theme="dark"] .open-link.is-disabled{opacity:.45}
   .page-heading-actions{grid-template-columns:1fr}
   .toolbar select{flex-basis:100%}
 }
+
+
+/* Plano de compras — dashboard, tabela editável e alternância Kanban */
+.purchase-view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 12px;color:var(--ui-muted,#8fa2b6);font-size:11px;font-weight:700}
+.purchase-view-switch{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--ui-line,#34485b);border-radius:10px;background:var(--ui-surface,#172638)}
+.purchase-view-switch button{border:0;border-radius:7px;padding:9px 13px;background:transparent;color:var(--ui-muted,#9fb2c5);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.purchase-view-switch button.active{background:#075875;color:#fff;box-shadow:0 2px 7px #06152230}
+.purchase-display[hidden]{display:none!important}
+.purchase-display.active{display:block}
+.purchase-summary{display:grid;grid-template-columns:1.5fr repeat(3,minmax(0,1fr));gap:0;overflow:hidden}
+.purchase-total,.purchase-metric{min-width:0}
+.purchase-metric strong{display:block}
+.purchase-kanban{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.kanban-column{min-width:0;padding:14px;border:1px solid var(--ui-line,#34485b);border-radius:12px;background:var(--ui-surface,#172638)}
+.kanban-column>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px;color:var(--ui-text,#e8eff6)}
+.kanban-column>header>div{display:flex;align-items:center;gap:8px}
+.kanban-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pending-dot{background:#d8a64e}.purchased-dot{background:#55b98b}
+.kanban-count{display:grid;place-items:center;min-width:25px;height:25px;padding:0 7px;border-radius:20px;background:var(--ui-line,#304257);font-size:11px}
+.kanban-card{padding:13px;margin-bottom:10px;border:1px solid var(--ui-line,#35485e);border-radius:10px;background:var(--ui-card,#1b2b3e);color:var(--ui-text,#e8eff6)}
+.kanban-card:last-child{margin-bottom:0}
+.kanban-card-top,.kanban-card-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kanban-card h3{margin:10px 0 5px;font-size:13px;line-height:1.4;font-weight:700}
+.kanban-card p{margin:0 0 10px;color:var(--ui-muted,#aebdcb);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.kanban-card-meta{padding:10px 0;border-top:1px solid var(--ui-line,#304257);font-size:11px;color:var(--ui-muted,#aebdcb)}
+.kanban-card-meta strong{color:var(--ui-text,#fff);font-size:13px}
+.kanban-edit{width:34px;height:34px;border:1px solid var(--ui-line,#35485e);border-radius:7px;background:transparent;color:var(--ui-text,#e8eff6);cursor:pointer}
+.kanban-status-label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;color:var(--ui-muted,#aebdcb);font-size:10px}
+.kanban-status-label select{max-width:125px;padding:8px 9px;border:1px solid var(--ui-line,#35485e);border-radius:7px;background:var(--ui-bg,#101c2a);color:var(--ui-text,#e8eff6);font:inherit}
+.kanban-product-link{display:inline-block;margin-top:10px;color:#8bc6da;font-size:11px;text-decoration:none}
+.kanban-empty{padding:24px 12px;text-align:center;color:var(--ui-muted,#91a4b8);font-size:11px}
+html:not([data-theme="dark"]) .purchase-view-switch{background:#fff;border-color:#dce5eb}
+html:not([data-theme="dark"]) .purchase-view-switch button{color:#526873}
+html:not([data-theme="dark"]) .purchase-view-switch button.active{color:#fff}
+html:not([data-theme="dark"]) .kanban-column{background:#f5f8fa;border-color:#dce5eb}
+html:not([data-theme="dark"]) .kanban-card{background:#fff;color:#253b47;border-color:#dce5eb}
+html:not([data-theme="dark"]) .kanban-card h3,html:not([data-theme="dark"]) .kanban-card-meta strong{color:#173b50}
+html:not([data-theme="dark"]) .kanban-status-label select{background:#fff;color:#253b47;border-color:#cbd9e0}
+@media(max-width:760px){
+ .purchase-summary{grid-template-columns:1fr 1fr!important}
+ .purchase-total{grid-column:1/-1;border-bottom:1px solid #ffffff20}
+ .purchase-view-toolbar{align-items:flex-start;flex-direction:column}
+ .purchase-view-switch{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .purchase-view-switch button{min-height:42px}
+ .purchase-kanban{grid-template-columns:minmax(0,1fr);gap:12px}
+ .kanban-column{padding:12px}
+ .kanban-card{padding:14px}
+}
