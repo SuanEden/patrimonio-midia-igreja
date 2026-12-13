@@ -751,6 +751,8 @@
   function parseScannedPatrimony(raw){
     let code=normalizePatrimony(raw);
     try{const u=new URL(String(raw).trim()),base=new URL(patrimonyBase);if(u.origin!==base.origin||u.pathname!==base.pathname)return "";code=normalizePatrimony(u.searchParams.get("patrimonio"));}catch(_){}
+    const short=code.match(/^(?:MID[\s-]*)?(\d{1,4})$/);
+    if(short)code="MID-"+short[1].padStart(4,"0");
     return patrimonyCodes.includes(code)?code:"";
   }
   let scanQueue=[],scanPosition=0,scanUsed=new Set(),scanPaused=false;
@@ -796,7 +798,7 @@
     if((scanPaused||qrSaving||pendingQr)&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
     if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
-    if(!cloudReady&&!syncBase){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
+    if(scannerMode!=="form"&&!cloudReady&&!syncBase){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
     if(scannerMode==="queue")return transferScanned(code);
     const a=assignedPatrimony(code);
     if(scannerMode==="form"){
@@ -819,7 +821,7 @@
     openModal("scannerModal");
     if(!navigator.mediaDevices?.getUserMedia){$("scannerStatus").textContent="Câmera indisponível neste navegador. Digite o código ou cole o link.";return;}
     try{
-      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
       if(generation!==scannerGeneration){stream.getTracks().forEach(t=>t.stop());return;}
       scannerStream=stream;const video=$("scannerVideo");video.srcObject=stream;await video.play();
       if(generation!==scannerGeneration)return;
@@ -828,11 +830,11 @@
       $("scannerStatus").textContent="Posicione o QR Code dentro da câmera.";
       async function frame(now){
         if(generation!==scannerGeneration)return;
-        if(video.readyState>=2&&now-last>180){
+        if(video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0&&now-last>180&&document.activeElement!==$("scannerManual")){
           last=now;let raw="";
           if(detector){try{raw=(await detector.detect(video))[0]?.rawValue||"";}catch(_){detector=null;}}
           if(generation!==scannerGeneration)return;
-          if(!raw&&typeof window.jsQR==="function"&&ctx){const scale=Math.min(1,640/video.videoWidth);canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}
+          if(!raw&&typeof window.jsQR==="function"&&ctx){try{const scale=Math.min(1,1280/video.videoWidth);canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}catch(_){/* retry on next frame */}}
           if(raw&&acceptScannedPatrimony(raw))return;
           if(!detector&&typeof window.jsQR!=="function")$("scannerStatus").textContent="Leitor indisponível. Digite o código ou cole o link.";
         }
@@ -848,7 +850,7 @@
   $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
   window.addEventListener("pagehide",stopScanner);
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
-  function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField) window.setTimeout(() => firstField.focus(), 80); }
+  function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField && id!=="scannerModal") window.setTimeout(() => {if(!modal.classList.contains("hidden")&&$("scannerModal").classList.contains("hidden"))firstField.focus();}, 80); }
   function closeModal(id) { if(id==="scannerModal")stopScanner(); $(id).classList.add("hidden"); document.body.style.overflow = document.querySelector(".modal-backdrop:not(.hidden)")?"hidden":""; }
   function editAsset(id) {
     const a = state.assets.find(x => x.id === id);
@@ -1061,7 +1063,8 @@
     if($("assetPhotoUrl").value.trim()&&!record.photoUrl){showToast("Insira uma URL válida para a foto.");return;}
     const original=state.assets.find(a=>a.id===id);
     if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
-    record.patrimony=normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
+    record.patrimony=parseScannedPatrimony(record.patrimony)||normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
+    if(!syncInitialized||!syncBase){showToast("Aguarde o carregamento inicial antes de salvar.");return;}
     if(pendingPhoto){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}const image=pendingPhoto,operation=photoUploadId||uid();record.photoUrl=original?.photoUrl||"";if(id)state.assets=state.assets.map(a=>a.id===id?record:a);else state.assets.push(record);saveState();appendOperation({type:"photo",id:record.id,old:record.photoUrl,operation,image});pendingPhoto="";photoUploadId="";render();closeModal("assetModal");showToast("Foto salva localmente. Envio ao Drive em segundo plano.");return;}
     if(original&&String(record.photoUrl||"")!==String(original.photoUrl||"")){if(syncQueue.some(op=>op.type==="photo"&&op.id===id)){showToast("Aguarde o envio da foto anterior antes de trocar ou remover.");return;}}
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
