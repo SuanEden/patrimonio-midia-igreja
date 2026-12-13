@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.10.0";
+  const APP_VERSION = "1.11.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -260,7 +260,7 @@
     return '<div class="folder-controls"><button type="button" class="folder-open-button" data-expand-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'" aria-expanded="'+expanded+'"><span aria-hidden="true">▰</span><span>'+ (expanded?"Recolher lista":kind==="purchase"?"Expandir produtos":"Expandir acessórios") +'</span><span class="folder-item-count">'+children.length+'</span><span aria-hidden="true">'+(expanded?"⌃":"⌄")+'</span></button><button type="button" class="icon-button folder-full-open" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'" aria-label="Abrir pasta completa" title="Abrir pasta completa">↗</button></div>';
   }
   function clearFolderFilters(kind){
-    for(const id of kind==="asset"?["inventorySearch","categoryFilter","conditionFilter"]:["purchaseSearch","priorityFilter","purchaseStatusFilter"])$(id).value="";
+    for(const id of kind==="asset"?["inventorySearch","categoryFilter","conditionFilter","patrimonyFilter"]:["purchaseSearch","priorityFilter","purchaseStatusFilter"])$(id).value="";
   }
   function openFolder(kind,id){
     const list=kind==="asset"?state.assets:state.purchases;
@@ -406,9 +406,10 @@
     const query = $("inventorySearch").value.trim().toLocaleLowerCase("pt-BR");
     const category = $("categoryFilter").value;
     const condition = $("conditionFilter").value;
+    const patrimonyFilter = $("patrimonyFilter").value;
     const rows = state.assets.filter(a =>
       (!folder || a.parentId===folder.id) && (!query || (a.name + " " + a.patrimony + " " + a.category).toLocaleLowerCase("pt-BR").includes(query)) &&
-      (!category || a.category === category) && (!condition || a.condition === condition)
+      (!category || a.category === category) && (!condition || a.condition === condition) && (!patrimonyFilter || (patrimonyFilter === "assigned") === Boolean(String(a.patrimony || "").trim()))
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
@@ -421,7 +422,7 @@
         <td><select class="inline-field" data-asset-field="condition" data-id="${escapeHTML(a.id)}">${["Não informado","Bom","Regular","Danificado","Em manutenção"].map(c=>'<option '+((a.condition||"Não informado")===c?'selected':'')+'>'+c+'</option>').join("")}</select></td>
         <td><div class="link-editor"><input class="inline-field url-field" data-asset-field="url" data-id="${escapeHTML(a.id)}" type="url" value="${escapeHTML(a.url || "")}" placeholder="Colar link aqui"><a class="open-link ${a.url ? "" : "is-disabled"}" href="${a.url ? escapeHTML(a.url) : "#"}" target="_blank" rel="noopener noreferrer" ${a.url ? "" : 'aria-disabled="true"'}>↗ Abrir link</a></div></td>
         <td><div class="row-actions"><button type="button" class="icon-button" data-view-asset="${escapeHTML(a.id)}" title="Ver equipamento" aria-label="Ver equipamento">◉</button><button type="button" class="icon-button" data-subitem-kind="asset" data-subitem-id="${escapeHTML(a.id)}" title="Editar vínculo" aria-label="Editar equipamento">✎</button><button class="icon-button delete-button" data-delete-asset="${escapeHTML(a.id)}" title="Excluir" aria-label="Excluir">×</button></div></td>
-      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}${state.assets.some(x=>parentOf(state.assets,x)?.id===a.id)?" · "+state.assets.filter(x=>parentOf(state.assets,x)?.id===a.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`).join("");
+      <td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(a.name)}<small>${escapeHTML(a.patrimony || "Sem patrimônio")} · ${Number(a.quantity)} un. · ${escapeHTML(a.condition || "Não informado")}${state.assets.some(x=>parentOf(state.assets,x)?.id===a.id)?" · "+state.assets.filter(x=>parentOf(state.assets,x)?.id===a.id).length+" subitem(ns)":""}</small></span><span>⌄</span></button></td></tr>`).join("");
     $("inventoryNavCount").textContent = state.assets.length;
     renderInventoryKanban(rows);
     applyInventoryView();
@@ -1346,7 +1347,7 @@
       }
     }
   });
-  ["inventorySearch","categoryFilter","conditionFilter"].forEach(id => $(id).addEventListener(id === "inventorySearch" ? "input" : "change",renderInventory));
+  ["inventorySearch","categoryFilter","conditionFilter","patrimonyFilter"].forEach(id => $(id).addEventListener(id === "inventorySearch" ? "input" : "change",renderInventory));
   ["purchaseSearch","priorityFilter","purchaseStatusFilter"].forEach(id => $(id).addEventListener(id === "purchaseSearch" ? "input" : "change",renderPurchases));
 
   $("importBackupButton").addEventListener("click",() => $("importFile").click());
