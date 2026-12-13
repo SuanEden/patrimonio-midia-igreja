@@ -671,7 +671,7 @@
     }).join("");
   }
 
-  const patrimonyCodes=Array.from({length:50},(_,i)=>"MID-"+String(i+1).padStart(4,"0"));
+  const patrimonyCodes=Array.from({length:100},(_,i)=>"MID-"+String(i+1).padStart(4,"0"));
   const patrimonyBase="https://suaneden.github.io/patrimonio-midia-igreja/";
   const normalizePatrimony=v=>String(v||"").trim().toUpperCase();
   const patrimonyLink=code=>patrimonyBase+"?patrimonio="+encodeURIComponent(code);
@@ -691,13 +691,13 @@
     const quote=v=>'"'+String(v??"").replaceAll('"','""')+'"';
     const lines=[["Patrimônio","Link QR Code","Equipamento"],...patrimonyCodes.map(code=>[code,patrimonyLink(code),assignedPatrimony(code)?.name||""])];
     const blob=new Blob(["\ufeff"+lines.map(row=>row.map(quote).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"});
-    const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="etiquetas-patrimoniais-MID-0001-0050.csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+    const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="etiquetas-patrimoniais-MID-0001-0100.csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
   }
   function renderPatrimonyLabels(){
-    $("patrimonyTitle").textContent="Etiquetas QR · 50 patrimônios";
+    $("patrimonyTitle").textContent="Etiquetas QR · 100 patrimônios";
     const used=patrimonyCodes.filter(code=>assignedPatrimony(code)).length;
-    $("patrimonyContent").innerHTML='<p>'+used+' vinculados · '+(50-used)+' disponíveis. Associe cada etiqueta à unidade física correta.</p><div class="patrimony-label-grid">'+patrimonyCodes.map(code=>{const a=assignedPatrimony(code);return '<button type="button" class="patrimony-label-button" data-patrimony-code="'+code+'"><strong>'+code+'</strong><span>'+escapeHTML(a?a.name:"Disponível")+'</span></button>';}).join("")+'</div>';
-    $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="exportPatrimonyCsv">Exportar 50 links (CSV)</button><button type="button" class="primary-button" id="printPatrimonyLabels">Imprimir etiquetas</button>';
+    $("patrimonyContent").innerHTML='<p>'+used+' vinculados · '+(patrimonyCodes.length-used)+' disponíveis. Associe cada etiqueta à unidade física correta.</p><div class="patrimony-label-grid">'+patrimonyCodes.map(code=>{const a=assignedPatrimony(code);return '<button type="button" class="patrimony-label-button" data-patrimony-code="'+code+'"><strong>'+code+'</strong><span>'+escapeHTML(a?a.name:"Disponível")+'</span></button>';}).join("")+'</div>';
+    $("patrimonyActions").innerHTML='<button type="button" class="secondary-button" id="exportPatrimonyCsv">Exportar 100 links (CSV)</button><button type="button" class="primary-button" id="printPatrimonyLabels">Imprimir etiquetas</button>';
   }
   function showPatrimony(code,lookupOnly=false){
     if(!patrimonyCodes.includes(code))return;
@@ -797,7 +797,7 @@
   function acceptScannedPatrimony(raw){
     if((scanPaused||qrSaving||pendingQr)&&scannerMode==="queue")return false;
     const code=parseScannedPatrimony(raw);
-    if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0050 deste sistema.";return false;}
+    if(!code){$("scannerStatus").textContent="QR inválido. Use uma etiqueta MID-0001 a MID-0100 deste sistema.";return false;}
     if(scannerMode!=="form"&&!cloudReady&&!syncBase){$("scannerStatus").textContent="Reconectando à planilha…";loadFromCloud().then(ok=>{if(!$("scannerModal").classList.contains("hidden"))$("scannerStatus").textContent=ok?"Conectado. Escaneie novamente ou confirme o código.":("Falha de conexão: "+cloudError+" — tente Reconectar.");});return false;}
     if(scannerMode==="queue")return transferScanned(code);
     const a=assignedPatrimony(code);
