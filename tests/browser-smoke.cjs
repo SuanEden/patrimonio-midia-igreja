@@ -4,14 +4,29 @@ const {spawn,execFileSync}=require("node:child_process");
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const root=process.cwd(),profile=fs.mkdtempSync(path.join(os.tmpdir(),"midia-ci-"));
 const mock={assets:[{id:"a1",name:"Câmera fictícia",category:"Vídeo e câmeras",quantity:1,patrimony:"MID-0001",condition:"Bom"},{id:"a2",name:"Cabo fictício",category:"Cabos e conexões",quantity:3,condition:"Regular"}],purchases:[{id:"folder-1",name:"Áudio",quantity:1,value:0,priority:"Média",status:"Pendente"},{id:"p1",name:"Microfone fictício",parentId:"folder-1",quantity:3,value:0.1,priority:"Alta",status:"Pendente"},{id:"p2",name:"Suporte fictício",quantity:2,value:10.15,status:"Comprado",priority:"Baixa"}]};
-let origin,cloudRequests=0,unexpectedWrites=0,jsonReads=0,jsonpReads=0;
+let origin,cloudRequests=0,unexpectedWrites=0,jsonReads=0,jsonpReads=0,postCount=0,statusJsonReads=0,statusJsonpReads=0,blockReceipts=true;
+const receipts=new Set();
 const live=process.env.MIDIA_LIVE_READ_ONLY==="1";
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,origin);
   if(url.pathname==="/mock-api"){
+    if(req.method==="POST"){
+      let raw="";for await(const chunk of req)raw+=chunk;
+      const data=JSON.parse(raw);
+      if(data.action!=="patchState"||data.changes.length!==1||data.changes[0].kind!=="purchases"||data.changes[0].after?.name!=="Compra teste sincronização"){unexpectedWrites++;res.writeHead(400);res.end();return;}
+      postCount++;if(!receipts.has(data.operation)){receipts.add(data.operation);mock.purchases.push(data.changes[0].after);}
+      res.setHeader("content-type","application/json");res.end('{"ok":true}');return;
+    }
     if(req.method!=="GET"){unexpectedWrites++;res.writeHead(400);res.end();return;}
+    const cb=url.searchParams.get("callback");
+    if(url.searchParams.get("action")==="patchStatus"){
+      if(cb)statusJsonpReads++;else statusJsonReads++;
+      if(blockReceipts){res.writeHead(503);res.end("indisponível");return;}
+      const data=JSON.stringify({ok:true,done:receipts.has(url.searchParams.get("operation"))});
+      res.setHeader("content-type",cb?"application/javascript":"application/json");res.end(cb?cb+"("+data+");":data);return;
+    }
     cloudRequests++;await wait(1200);
-    const cb=url.searchParams.get("callback");if(!cb){jsonReads++;res.setHeader("content-type","application/json");res.end(jsonReads===1?"invalid-json":JSON.stringify({ok:true,state:mock}));}else{jsonpReads++;res.setHeader("content-type","application/javascript");res.end(cb+"("+JSON.stringify({ok:true,state:mock})+");");}return;
+    if(!cb){jsonReads++;res.setHeader("content-type","application/json");res.end(jsonReads===1?"invalid-json":JSON.stringify({ok:true,state:mock}));}else{jsonpReads++;res.setHeader("content-type","application/javascript");res.end(cb+"("+JSON.stringify({ok:true,state:mock})+");");}return;
   }
   const file=path.join(root,url.pathname==="/"?"index.html":url.pathname.slice(1));
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
@@ -88,7 +103,25 @@ let chrome,ws;
   await cmd("Page.reload",{ignoreCache:true});await until("document.querySelector('#bootOverlay')?.hidden");
   assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('midia-charts-v1')).charts.budget.wide"),true);
-  assert.equal(unexpectedWrites,0,"Nenhum teste pode gravar dados.");
+  await click('.nav [data-view="purchases"]');
+  await click('#addPurchaseButton');
+  await evaluate("document.querySelector('#purchaseName').value='Compra teste sincronização';document.querySelector('#purchaseQuantity').value='1';document.querySelector('#purchaseValue').value='12.50';document.querySelector('#purchaseForm').requestSubmit()");
+  await until("document.querySelector('.save-state').textContent.includes('falha')");
+  const journalExpr="new Promise((resolve,reject)=>{const r=indexedDB.open('midia-sync-v190',1);r.onsuccess=()=>{const db=r.result,g=db.transaction('data','readonly').objectStore('data').get('journal');g.onsuccess=()=>{resolve(g.result);db.close()};g.onerror=()=>reject(g.error)};r.onerror=()=>reject(r.error)})";
+  const pendingJournal=await evaluate(journalExpr);
+  assert.equal(pendingJournal.queue.length,1);
+  assert.equal(pendingJournal.queue[0].attempted,true);
+  assert.equal(postCount,1);
+  assert.ok(statusJsonReads>=1&&statusJsonpReads>=1,"confirmação tentou JSON e JSONP");
+  // Simulate recovery after a reload, with receipt already stored on mock server.
+  blockReceipts=false;
+  await cmd("Page.reload",{ignoreCache:true});await until("document.querySelector('#bootOverlay')?.hidden");
+  await until("document.querySelector('.save-state').textContent.includes('Sincronizado')",20000);
+  assert.equal((await evaluate(journalExpr)).queue.length,0);
+  assert.equal(postCount,1,"Não reenviar POST cuja confirmação já existe");
+  assert.equal(mock.purchases.filter(x=>x.name==="Compra teste sincronização").length,1);
+  assert.ok(statusJsonReads>=2);
+  assert.equal(unexpectedWrites,0,"Nenhuma gravação fora da API sintética");
   assert.ok(cloudRequests>=3);assert.ok(jsonReads>=2&&jsonpReads>=1,"JSON normal e fallback JSONP");assert.deepEqual(errors,[],"Erros de execução JavaScript");
-  console.log("PASS: bootstrap, dados sintéticos, gráficos/recorte/layout, tema, QR manual/modal, 18 verificações de reflow, persistência, sem gravações.");
+  console.log("PASS: bootstrap, dados sintéticos, gráficos/recorte/layout, tema, QR manual/modal, 18 verificações de reflow, persistência, fila offline, recuperação da confirmação sem POST duplicado; gravações apenas no mock.");
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{try{ws?.close();chrome?.kill("SIGKILL");server.close();await wait(200);fs.rmSync(profile,{recursive:true,force:true});}catch(_){}});

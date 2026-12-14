@@ -9,3 +9,6 @@ Publicação incremental solicitada pelo proprietário. CI anterior aprovada (49
 
 ## 1.12.1
 Hotfix de inicialização, sem alteração de backend, esquema, dados ou credenciais. Preserva QR, tema, componentes e gráficos da 1.12.0. Abertura real e CI devem ser verificadas antes da conclusão.
+
+## 1.12.2
+Correção da confirmação de sincronização e recuperação de fila já existente. Sem mudanças de API, planilha, permissões, IDs ou armazenamento. Validação de escrita exclusivamente sintética; confirmação no dispositivo depende do reenvio da fila do usuário.
