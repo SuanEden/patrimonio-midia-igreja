@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.12.0";
+  const APP_VERSION = "1.12.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -36,11 +36,11 @@
   }
   let syncTimer;
   let bootComplete=false,verifiedOffline=false;
-  function bootStatus(message,error=false){$("bootMessage").textContent=message;$("bootRetry").hidden=!error;$("bootBackup").hidden=!error||!(state.assets.length||state.purchases.length);$("bootOffline").hidden=!error||!verifiedOffline;$("bootLoader").hidden=error;}
+  function bootStatus(message,error=false,detail=""){$("bootMessage").textContent=message;$("bootDetail").textContent=detail;$("bootDetail").hidden=!detail;$("bootRetry").hidden=!error;$("bootBackup").hidden=!error||!(state.assets.length||state.purchases.length);$("bootOffline").hidden=!error||!verifiedOffline;$("bootLoader").hidden=error;}
   function endBoot(){if(bootComplete)return;bootComplete=true;$("bootOverlay").hidden=true;document.documentElement.removeAttribute("data-boot");document.querySelector(".app-shell").inert=false;}
-  $("bootRetry").addEventListener("click",()=>{bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
-  $("bootBackup").addEventListener("click",()=>$("backupButton").click());
-  $("bootOffline").addEventListener("click",()=>{if(!verifiedOffline)return;render();endBoot();syncIndicator();});
+  $("bootRetry").addEventListener("click",()=>{cloudRetryCount=0;bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
+  $("bootBackup").addEventListener("click",()=>exportBackup());
+  $("bootOffline").addEventListener("click",()=>{if(!verifiedOffline)return;try{render();endBoot();syncIndicator();}catch(error){bootStatus("Não foi possível abrir a cópia local. Exporte-a para preservar os dados.",true,"Renderização: "+String(error.message||error));}});
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
   function refreshSystem(){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}if(syncRunning){showToast("Aguarde o envio atual; as demais alterações ficam na fila.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));persistJournal().then(()=>location.replace(url.href)).catch(markSyncFault);}
@@ -115,7 +115,7 @@
     catch(e){syncFault="Armazenamento local indisponível: "+e.message;syncIndicator();showToast(syncFault);return false;}
   }
   let cloudLoadPromise=null, cloudError="", cloudRetryTimer=null, cloudRetryCount=0;
-  function requestCloudState(extra={}){
+  function requestJsonp(extra={}){
     return new Promise((resolve,reject)=>{
       const callback="midiaCloud_"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
       const tag=document.createElement("script");let done=false;
@@ -133,6 +133,20 @@
       tag.src=url.href;document.head.appendChild(tag);
     });
   }
+  // Initial reads are idempotent. JSON over CORS is preferred when available;
+  // retain the established JSONP transport for browsers that reject CORS.
+  // Never retry a write through a second transport.
+  async function requestCloudState(extra={}){
+    if(Object.keys(extra).length)return requestJsonp(extra);
+    try{
+      const url=new URL(API_URL);url.searchParams.set("_",String(Date.now()));
+      const response=await fetch(url.href,{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(12000)});
+      if(!response.ok)throw Error("HTTP "+response.status);
+      const result=await response.json();
+      if(typeof result?.ok!=="boolean")throw Error("Resposta JSON inválida.");
+      return result;
+    }catch(_){return requestJsonp(extra);}
+  }
   function loadFromCloud(){
     if(syncQueue.length){syncToCloud();return Promise.resolve(true);}
     if(cloudReady)return Promise.resolve(true);
@@ -141,20 +155,30 @@
     clearTimeout(cloudRetryTimer);
     document.querySelector(".save-state").textContent="Conectando ao Google Sheets…";
     cloudLoadPromise=(async()=>{
+      let stage="comunicação";
       try{
         const response=await requestCloudState();
+        stage="resposta da API";
         if(!response?.ok)throw new Error(response?.error||"Resposta inválida do servidor.");
         if(!Array.isArray(response.state?.assets)||!Array.isArray(response.state?.purchases))throw new Error("Formato de dados inválido.");
         if(unsynced)throw new Error("Alterações locais pendentes; não foi possível substituir os dados.");
-        state=C.validateBackup(response.state);syncBase=clone(state);await persistJournal();
+        stage="validação dos registros";
+        const next=C.validateBackup(response.state);
+        stage="armazenamento local";
+        const previousState=state,previousBase=syncBase;
+        state=next;syncBase=clone(next);
+        try{await persistJournal();}catch(error){state=previousState;syncBase=previousBase;throw error;}
+        verifiedOffline=true;
+        stage="renderização da interface";
+        restoreRefreshFolder();render();
         cloudReady=true;cloudError="";cloudRetryCount=0;
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
-        restoreRefreshFolder();render();endBoot();
+        endBoot();
         if($("scannerModal").classList.contains("hidden"))openPatrimonyFromUrl();
         document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
         return true;
       }catch(error){
-        cloudReady=false;cloudError=String(error.message||error);if(!bootComplete)bootStatus("Não foi possível confirmar a base central. Tente novamente ou exporte a cópia local disponível.",true);
+        cloudReady=false;cloudError=stage+": "+String(error.message||error);if(!bootComplete)bootStatus("Não foi possível abrir a base central. Tente novamente ou use as opções de recuperação disponíveis.",true,cloudError);
         document.querySelector(".save-state").textContent="Falha na conexão · clique para reconectar";
         document.querySelector(".save-state").title=cloudError;
         if(!unsynced&&cloudRetryCount<3){cloudRetryCount++;cloudRetryTimer=setTimeout(loadFromCloud,Math.min(15000,2000*cloudRetryCount));}
@@ -1385,12 +1409,13 @@
   ["purchaseSearch","priorityFilter","purchaseStatusFilter"].forEach(id => $(id).addEventListener(id === "purchaseSearch" ? "input" : "change",renderPurchases));
 
   $("importBackupButton").addEventListener("click",() => $("importFile").click());
-  $("backupButton").addEventListener("click",() => {
+  $("backupButton").addEventListener("click",exportBackup);
+  function exportBackup(){
     const blob = new Blob([JSON.stringify({app:"Patrimônio da Mídia",version:APP_VERSION,exportedAt:new Date().toISOString(),...state},null,2)],{type:"application/json"});
     const url = URL.createObjectURL(blob); const link = document.createElement("a");
     link.href = url; link.download = "backup-patrimonio-midia-" + new Date().toISOString().slice(0,10) + ".json"; link.click(); URL.revokeObjectURL(url);
     showToast("Backup exportado.");
-  });
+  }
   $("importFile").addEventListener("change",async e => {
     const file = e.target.files[0]; if (!file) return;
     try {
