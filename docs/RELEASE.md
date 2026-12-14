@@ -15,3 +15,6 @@ Correção da confirmação de sincronização e recuperação de fila já exist
 
 ## 1.12.3
 Correção incremental de interface: expansão de pastas Kanban e detalhe de indicadores sem overflow horizontal involuntário. Sem mudanças na API ou armazenamento. Publicação solicitada pelo proprietário, condicionada aos testes desta alteração. Pendências anteriores de autorização e câmera física continuam fora deste escopo.
+
+## 1.12.4
+Incremento de versão solicitado pelo proprietário. Atualiza APP_VERSION, versão exibida e referências de cache dos recursos locais previamente versionados no HTML. Nenhuma alteração funcional, de dados ou de API. Base 1.12.3: CI 49367210277 e GitHub Pages 49367206607 aprovados; validação da nova publicação a confirmar.
