@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.12.4";
+  const APP_VERSION = "1.13.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -384,7 +384,7 @@
     $("breadcrumbCurrent").textContent = labels[name];
     try{sessionStorage.setItem("midia-active-view",name);}catch(_){}
     $("sidebar").classList.remove("open");
-    window.scrollTo({top:0,behavior:"smooth"});
+    window.scrollTo({top:0,behavior:window.SuanUI.reduced()?"auto":"smooth"});
     if (document.body.classList.contains("presentation-mode")) exitPresentation();
   }
   document.addEventListener("click",e=>{const button=e.target.closest("[data-view],[data-go]");if(!button)return;e.preventDefault();setView(button.dataset.view||button.dataset.go);document.querySelector(".view.active h1")?.focus({preventScroll:true});});
@@ -540,9 +540,12 @@
     menu.setAttribute("role","group");menu.setAttribute("aria-label","Selecionar prioridade");
     menu.innerHTML='<div class="priority-popup-title">Prioridade da compra</div>'+priorityValues.map(v=>'<button type="button" class="priority-choice priority-'+priorityClass(v)+'" data-priority-value="'+v+'" aria-pressed="'+String(item.priority===v)+'">'+priorityIcon(v)+'<span>'+v+'</span>'+(item.priority===v?'<span class="priority-selected" aria-hidden="true">✓</span>':'')+'</button>').join("");
     document.body.appendChild(menu);priorityMenu=menu;
+    const viewport=window.visualViewport, left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0, width=viewport?.width||document.documentElement.clientWidth, height=viewport?.height||innerHeight;
+    menu.style.maxWidth=Math.max(0,width-16)+"px";
+    menu.style.maxHeight=Math.max(80,height-16)+"px";
     const r=button.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
-    menu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+"px";
-    menu.style.top=Math.max(8,r.bottom+h+8<=window.innerHeight?r.bottom+5:r.top-h-5)+"px";
+    menu.style.left=Math.max(left+8,Math.min(r.left,left+width-w-8))+"px";
+    menu.style.top=Math.max(top+8,Math.min(top+height-h-8,r.bottom+h+8<=top+height?r.bottom+5:r.top-h-5))+"px";
     menu.addEventListener("click",e=>{
       const choice=e.target.closest("[data-priority-value]");
       if(!choice)return;
@@ -562,6 +565,7 @@
   });
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&priorityMenu){e.preventDefault();closePriorityMenu(true);}});
   window.addEventListener("resize",()=>closePriorityMenu());
+  window.visualViewport?.addEventListener("resize",()=>closePriorityMenu(true));
   document.addEventListener("scroll",e=>{if(priorityMenu&&!priorityMenu.contains(e.target))closePriorityMenu();},true);
 
   function renderPurchases() {
@@ -1112,7 +1116,7 @@
     const target = $(action);
     if (target) target.click();
   });
-  $("mobileMenu").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+  $("mobileMenu").addEventListener("click", () => openModal("utilitiesModal"));
   document.addEventListener("click", event => {
     const sidebar = $("sidebar");
     if (sidebar.classList.contains("open") &&
