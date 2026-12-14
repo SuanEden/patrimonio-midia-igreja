@@ -58,3 +58,48 @@ html[data-boot] .view{visibility:hidden}html[data-boot] .view.active{visibility:
 /* O viewport de 320px pode perder largura útil para a scrollbar clássica. */
 html{min-width:0}
 @media(max-width:380px){.media-chart-card,.panel,.stat-card,.purchase-metric,.purchase-total,.main,.topbar{min-width:0}.media-chart-tools select{min-width:0;max-width:100%}.page-heading-actions{width:100%;min-width:0}.page-heading-actions button{max-width:100%}.chart-select strong{overflow-wrap:anywhere}}
+
+/* SUAN 2.0 — reflow de pastas no Kanban, sem alargar a coluna.
+   O layout se adapta à largura do cartão, não só ao viewport. */
+.purchase-kanban,.inventory-kanban,.kanban-column,.kanban-dropzone,.kanban-card,.inline-folder-detail,.inline-folder-table-scroll,.folder-controls{min-inline-size:0;max-inline-size:100%}
+.kanban-dropzone{grid-template-columns:minmax(0,1fr)}
+.kanban-card{overflow-wrap:anywhere}
+.kanban-card .folder-open-button{min-height:44px}
+.kanban-card .folder-full-open{min-width:44px;min-height:44px}
+.kanban-card .inline-folder-detail{container-type:inline-size}
+.inline-folder-table-scroll{width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.inline-folder-table{table-layout:auto}
+.inline-folder-table td:first-child{overflow-wrap:anywhere}
+.folder-cell-value{min-inline-size:0;overflow-wrap:anywhere}
+.inline-folder-footer{gap:12px;min-inline-size:0;align-items:center}
+.inline-folder-footer>strong{min-inline-size:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.inline-folder-footer>.secondary-button{min-inline-size:0;max-inline-size:100%;white-space:normal}
+@container (max-width:650px){
+  .inline-folder-table-scroll{overflow:visible;border:0;border-radius:0}
+  .inline-folder-table{display:block;min-width:0;width:100%}
+  .inline-folder-table thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+  .inline-folder-table tbody{display:grid;gap:8px}
+  .inline-folder-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;border:1px solid var(--border);border-radius:var(--radius-control);padding:12px;background:var(--surface-2);min-inline-size:0}
+  .inline-folder-table tbody td{display:grid;gap:3px;align-content:start;min-width:0;padding:8px 0;white-space:normal;border:0;overflow-wrap:anywhere}
+  .inline-folder-table tbody td:first-child{grid-column:1/-1;min-width:0;padding-top:0;padding-bottom:10px;border-bottom:1px solid var(--border)}
+  .inline-folder-table tbody td:not(:first-child)::before{content:attr(data-label);font-size:12px;font-weight:600;color:var(--muted)}
+  .inline-folder-table td .icon-button{min-width:44px;min-height:44px}
+  .inline-folder-table td .folder-item-link{display:inline-flex;align-items:center;min-height:44px}
+  .inline-folder-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  .inline-folder-footer>.secondary-button{width:100%}
+}
+@media(min-width:761px) and (max-width:920px){.purchase-kanban .kanban-dropzone{grid-template-columns:minmax(0,1fr)}}
+/* Indicadores: tabela de duas colunas não herda a largura mínima das tabelas operacionais. */
+.chart-detail-modal{width:min(820px,100%);overflow-x:hidden}
+.chart-detail-modal .modal-heading>div{flex:1;min-width:0}
+.chart-detail-modal .modal-heading h2{overflow-wrap:anywhere;line-height:1.35}
+.chart-detail-modal .modal-heading p{max-width:none;overflow-wrap:anywhere}
+.chart-detail-modal .close-modal{flex:none}
+.chart-detail-scroll{min-width:0;width:100%;border:1px solid var(--border);border-radius:var(--radius-control);overflow:hidden}
+.chart-detail-table{min-width:0;width:100%;table-layout:fixed}
+.chart-detail-table th,.chart-detail-table td{white-space:normal;padding:12px;overflow-wrap:anywhere;vertical-align:top}
+.chart-detail-table th:last-child,.chart-detail-table td:last-child{width:36%;text-align:right}
+.chart-detail-table tbody tr:last-child td{border-bottom:0}
+.chart-detail-table th{letter-spacing:0}
+.chart-detail-modal .modal-actions{position:static;margin:18px 0 0;padding:14px 0 0;min-width:0}
+@media(max-width:480px){.chart-detail-table th,.chart-detail-table td{padding:10px 8px;font-size:13px}.chart-detail-modal .modal-actions button{flex:1 1 100%;min-width:0}}
