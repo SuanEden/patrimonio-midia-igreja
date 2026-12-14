@@ -3,3 +3,6 @@ Correção do leitor QR e adoção SUAN-MASTER 1.4. Branch de trabalho correcao/
 
 ## 1.12.0 — adoção transversal
 Versão candidata; execução direta solicitada incluindo publicação, condicionada a DONE-001/SEC-001. Produção permanece na versão anterior até testes visuais/dispositivo, CI e decisão de autorização real. Ver SECURITY.md e TESTING.md.
+
+## Preparação de release — 14/12/2026
+Publicação incremental solicitada pelo proprietário. CI anterior aprovada (49353147255); corrigida compatibilidade do health check antes da integração. Não declarar adequação integral: autenticação da API preexistente, inspeção manual e QR físico não estão homologados. Não introduzir novos acessos nem modificar permissões.

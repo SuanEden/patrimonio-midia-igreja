@@ -28,7 +28,7 @@ function doGet(e){
   }else result={ok:true,state:readState_()};
  }catch(err){result={ok:false,error:String(err.message||err)};}
  const payload=JSON.stringify(result);
- if(cb&&/^midiaCloud_[0-9]+_[a-z0-9]{1,12}$/.test(cb))return ContentService.createTextOutput(cb+'('+payload+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+ if(validCallback_(cb,p.action))return ContentService.createTextOutput(cb+'('+payload+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
  return ContentService.createTextOutput(payload).setMimeType(ContentService.MimeType.JSON);
 }
 function saveState_(data){
@@ -229,3 +229,6 @@ function validateRows_(state){
 }
 function sheetCell_(v){return typeof v==='string'&&/^[\s]*[=+\-@]/.test(v)?"'"+v:v;}
 function sheetRows_(rows){return rows.map(row=>row.map(sheetCell_));}
+
+// Health callback is fixed by the existing release workflow; other requests use generated names.
+function validCallback_(cb,action){return typeof cb==='string'&&(/^midiaCloud_[0-9]+_[a-z0-9]{1,12}$/.test(cb)||(action==='health'&&cb==='midiaHealth'));}
