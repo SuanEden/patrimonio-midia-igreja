@@ -54,3 +54,7 @@ html[data-boot] .view{visibility:hidden}html[data-boot] .view.active{visibility:
 
 .suan-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:760px){.topbar .top-actions button{min-height:44px}.media-chart-tools{max-width:100%}}
+
+/* O viewport de 320px pode perder largura útil para a scrollbar clássica. */
+html{min-width:0}
+@media(max-width:380px){.media-chart-card,.panel,.stat-card,.purchase-metric,.purchase-total,.main,.topbar{min-width:0}.media-chart-tools select{min-width:0;max-width:100%}.page-heading-actions{width:100%;min-width:0}.page-heading-actions button{max-width:100%}.chart-select strong{overflow-wrap:anywhere}}

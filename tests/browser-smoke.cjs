@@ -64,7 +64,7 @@ let chrome,ws;
     for(const name of ["overview","inventory","purchases"]){
       await click((width<=760?".mobile-nav":".nav")+' [data-view="'+name+'"]');await wait(100);
       const size=await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})");
-      assert.ok(size.scroll<=size.width+2,name+" overflow at "+width+": "+JSON.stringify(size));
+      if(size.scroll>size.width+2){const offenders=await evaluate("Array.from(document.querySelectorAll('body *')).filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>document.documentElement.clientWidth+2).slice(0,16).map(e=>({tag:e.tagName,id:e.id,className:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))");throw Error(name+" overflow at "+width+": "+JSON.stringify({size,offenders}));}
       if([375,1440].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/"+name+"-"+width+"-dark.png",Buffer.from(shot.data,"base64"));}
     }
   }
