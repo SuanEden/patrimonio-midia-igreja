@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.12.1";
+  const APP_VERSION = "1.12.2";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -57,9 +57,9 @@
     syncPersist=syncPersist.catch(()=>{}).then(async()=>{const db=await syncDb();await new Promise((resolve,reject)=>{const t=db.transaction("data","readwrite");t.objectStore("data").put(snapshot,"journal");t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error("Armazenamento cancelado"));});});
     return syncPersist;
   }
-  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;}
+  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;$("mobileSyncStatus").textContent=el.textContent;}
   function queueRetry(){clearTimeout(syncTimer);if(syncAttempts<5)syncTimer=setTimeout(syncToCloud,Math.min(60000,2000*Math.pow(2,syncAttempts)));}
-  function markSyncFault(error){syncFault=String(error?.message||error);syncAttempts++;syncIndicator();showToast("Falha na sincronização. Não feche a página se o armazenamento falhou: "+syncFault);queueRetry();}
+  function markSyncFault(error,stage="armazenamento local"){syncFault=stage+": "+String(error?.message||error);syncAttempts++;syncIndicator();showToast(stage==="armazenamento local"?"Falha ao proteger os dados locais. Mantenha a página aberta e exporte um backup.":"Confirmação da planilha pendente. A fila será preservada para nova tentativa. "+syncFault);queueRetry();}
   function diffRows(before,after){
     const changes=[];
     for(const kind of ["assets","purchases"]){
@@ -78,18 +78,39 @@
   async function postOperation(payload){
     await fetch(API_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
   }
+  // A receipt is checked before repeating an operation whose POST may already
+  // have reached Apps Script. The same operation ID is retained across reloads.
+  async function confirmQueuedOperation(op,payload,statusQuery){
+    if(op.attempted){
+      const previous=await requestCloudState(statusQuery);
+      if(previous?.ok&&previous.done)return previous;
+      // An explicit server rejection can be retried with the same operation ID.
+      // A transport failure throws above and does not trigger another POST.
+    }
+    op.attempted=true;
+    await persistJournal();
+    let sendError=null;
+    try{await postOperation(payload);}catch(error){sendError=error;}
+    for(let i=0;i<8;i++){
+      const result=await requestCloudState(statusQuery);
+      if(result?.ok&&result.done)return result;
+      if(result?.error)throw Error(result.error);
+      if(i<7)await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    throw Error(sendError?"Envio não confirmado; a operação continua na fila.":"Gravação ainda não confirmada.");
+  }
   async function syncToCloud(){
     if(!syncInitialized||syncRunning||!syncQueue.length)return;
     syncRunning=true;syncIndicator();
+    let stage="armazenamento local";
     try{
       await persistJournal();
+      stage="confirmação da planilha";
       while(syncQueue.length){
         const op=syncQueue[0];
         let result;
         if(op.type==="photo"){
-          await postOperation({action:"uploadPhoto",id:op.id,old:op.old,operation:op.operation,image:op.image});
-          for(let i=0;i<8;i++){result=await requestCloudState({action:"photoStatus",id:op.id,operation:op.operation});if(result?.ok&&result.done)break;if(result?.error)throw Error(result.error);await new Promise(r=>setTimeout(r,1000));}
-          if(!result?.done)throw Error("Envio da foto ainda não confirmado.");
+          result=await confirmQueuedOperation(op,{action:"uploadPhoto",id:op.id,old:op.old,operation:op.operation,image:op.image},{action:"photoStatus",id:op.id,operation:op.operation});
           const remote=result.state.assets.find(a=>a.id===op.id);
           if(!remote)throw Error("Equipamento não localizado após envio.");
           // Rewrite queued references to the previous URL only when that photo was expected.
@@ -99,16 +120,14 @@
           }
           const item=state.assets.find(a=>a.id===op.id);if(item&&item.photoUrl===op.old)item.photoUrl=remote.photoUrl;
         }else{
-          await postOperation({action:"patchState",operation:op.operation,changes:op.changes});
-          for(let i=0;i<8;i++){result=await requestCloudState({action:"patchStatus",operation:op.operation});if(result?.ok&&result.done)break;if(result?.error)throw Error(result.error);await new Promise(r=>setTimeout(r,1000));}
-          if(!result?.done)throw Error("Gravação ainda não confirmada.");
+          result=await confirmQueuedOperation(op,{action:"patchState",operation:op.operation,changes:op.changes},{action:"patchStatus",operation:op.operation});
         }
         syncQueue.shift();syncBase=clone(state);syncFault="";syncAttempts=0;cloudReady=true;
-        await persistJournal();
+        stage="armazenamento local";await persistJournal();stage="confirmação da planilha";
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
         syncIndicator();if(op.type==="photo")renderInventory();
       }
-    }catch(e){markSyncFault(e);}finally{syncRunning=false;syncIndicator();}
+    }catch(e){markSyncFault(e,stage);}finally{syncRunning=false;syncIndicator();}
   }
   async function initializeJournal(){
     try{const saved=await dbRead();if(saved?.local&&saved.base){C.validateBackup(saved.local);C.validateBackup(saved.base);verifiedOffline=true;syncQueue=Array.isArray(saved.queue)?saved.queue:[];state=saved.local;syncBase=saved.base;cloudReady=!!syncQueue.length;}else syncBase=clone(state);syncInitialized=true;syncIndicator();return true;}
@@ -133,13 +152,13 @@
       tag.src=url.href;document.head.appendChild(tag);
     });
   }
-  // Initial reads are idempotent. JSON over CORS is preferred when available;
-  // retain the established JSONP transport for browsers that reject CORS.
-  // Never retry a write through a second transport.
+  // Only explicitly read-only actions may use both transports. The legacy
+  // GET mutations (linkQr, setPhoto, save) must not be replayed on fallback.
+  const READ_ONLY_ACTIONS=new Set(["health","patchStatus","photoStatus","getPhoto"]);
   async function requestCloudState(extra={}){
-    if(Object.keys(extra).length)return requestJsonp(extra);
+    if(Object.keys(extra).length&&!READ_ONLY_ACTIONS.has(extra.action))return requestJsonp(extra);
     try{
-      const url=new URL(API_URL);url.searchParams.set("_",String(Date.now()));
+      const url=new URL(API_URL);url.searchParams.set("_",String(Date.now()));Object.entries(extra).forEach(([key,value])=>url.searchParams.set(key,String(value)));
       const response=await fetch(url.href,{method:"GET",mode:"cors",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(12000)});
       if(!response.ok)throw Error("HTTP "+response.status);
       const result=await response.json();
@@ -187,7 +206,9 @@
     })();
     return cloudLoadPromise;
   }
-  document.querySelector(".save-state").addEventListener("click",()=>{syncAttempts=0;syncFault="";if(syncQueue.length)syncToCloud();else{cloudRetryCount=0;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});}});
+  function retrySync(){clearTimeout(syncTimer);syncAttempts=0;syncFault="";if(syncQueue.length)syncToCloud();else{cloudRetryCount=0;cloudReady=false;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});}}
+  document.querySelector(".save-state").addEventListener("click",retrySync);
+  $("retrySyncButton").addEventListener("click",()=>{closeModal("utilitiesModal");retrySync();});
   window.addEventListener("suan-preference-error",()=>showToast("Não foi possível persistir a preferência neste dispositivo."));
   window.addEventListener("offline",()=>{document.querySelector(".save-state").textContent="Offline · alterações aguardam conexão";});
   window.addEventListener("online",()=>{syncAttempts=0;cloudRetryCount=0;if(syncQueue.length)syncToCloud();else loadFromCloud();});
