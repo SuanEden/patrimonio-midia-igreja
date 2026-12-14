@@ -25,10 +25,13 @@ let chrome,ws;
   let bin=process.env.CHROME_BIN;
   if(!bin)for(const name of ["google-chrome","chromium","chromium-browser"]){try{bin=execFileSync("which",[name],{encoding:"utf8"}).trim();break;}catch(_){}}
   assert.ok(bin,"Chrome/Chromium necessário.");
-  chrome=spawn(bin,["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--no-first-run","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore"});
-  const portFile=path.join(profile,"DevToolsActivePort");
-  for(let i=0;i<100&&!fs.existsSync(portFile);i++)await wait(100);
-  const port=fs.readFileSync(portFile,"utf8").split("\n")[0],targets=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json(),page=targets.find(x=>x.type==="page");
+  const debugPort=await new Promise(resolve=>{const p=http.createServer();p.listen(0,"127.0.0.1",()=>{const port=p.address().port;p.close(()=>resolve(port));});});
+  let chromeLog="",exitCode=null;
+  chrome=spawn(bin,["--headless","--no-sandbox","--disable-dev-shm-usage","--disable-gpu","--no-zygote","--disable-background-networking","--no-first-run","--remote-debugging-address=127.0.0.1","--remote-debugging-port="+debugPort,"--user-data-dir="+profile,"about:blank"],{stdio:["ignore","ignore","pipe"]});
+  chrome.stderr.on("data",b=>{chromeLog=(chromeLog+b).slice(-10000);});chrome.on("exit",code=>{exitCode=code;});chrome.on("error",e=>{chromeLog+=e.message;});
+  let page=null;
+  for(let i=0;i<200&&!page;i++){try{const targets=await (await fetch("http://127.0.0.1:"+debugPort+"/json/list",{signal:AbortSignal.timeout(1000)})).json();page=targets.find(x=>x.type==="page");}catch(_){}if(!page){if(exitCode!==null)break;await wait(100);}}
+  if(!page)throw Error("Chromium não inicializou ("+bin+", exit="+exitCode+"): "+chromeLog);
   ws=new WebSocket(page.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   const pending=new Map(),errors=[];let id=0;
   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}if(m.method==="Runtime.exceptionThrown")errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);};
