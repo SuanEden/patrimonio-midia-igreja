@@ -6,3 +6,6 @@ Versão candidata; execução direta solicitada incluindo publicação, condicio
 
 ## Preparação de release — 14/12/2026
 Publicação incremental solicitada pelo proprietário. CI anterior aprovada (49353147255); corrigida compatibilidade do health check antes da integração. Não declarar adequação integral: autenticação da API preexistente, inspeção manual e QR físico não estão homologados. Não introduzir novos acessos nem modificar permissões.
+
+## 1.12.1
+Hotfix de inicialização, sem alteração de backend, esquema, dados ou credenciais. Preserva QR, tema, componentes e gráficos da 1.12.0. Abertura real e CI devem ser verificadas antes da conclusão.

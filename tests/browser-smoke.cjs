@@ -4,18 +4,19 @@ const {spawn,execFileSync}=require("node:child_process");
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const root=process.cwd(),profile=fs.mkdtempSync(path.join(os.tmpdir(),"midia-ci-"));
 const mock={assets:[{id:"a1",name:"Câmera fictícia",category:"Vídeo e câmeras",quantity:1,patrimony:"MID-0001",condition:"Bom"},{id:"a2",name:"Cabo fictício",category:"Cabos e conexões",quantity:3,condition:"Regular"}],purchases:[{id:"folder-1",name:"Áudio",quantity:1,value:0,priority:"Média",status:"Pendente"},{id:"p1",name:"Microfone fictício",parentId:"folder-1",quantity:3,value:0.1,priority:"Alta",status:"Pendente"},{id:"p2",name:"Suporte fictício",quantity:2,value:10.15,status:"Comprado",priority:"Baixa"}]};
-let origin,cloudRequests=0,unexpectedWrites=0;
+let origin,cloudRequests=0,unexpectedWrites=0,jsonReads=0,jsonpReads=0;
+const live=process.env.MIDIA_LIVE_READ_ONLY==="1";
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,origin);
   if(url.pathname==="/mock-api"){
     if(req.method!=="GET"){unexpectedWrites++;res.writeHead(400);res.end();return;}
     cloudRequests++;await wait(1200);
-    const cb=url.searchParams.get("callback");res.setHeader("content-type","application/javascript");res.end(cb+"("+JSON.stringify({ok:true,state:mock})+");");return;
+    const cb=url.searchParams.get("callback");if(!cb){jsonReads++;res.setHeader("content-type","application/json");res.end(jsonReads===1?"invalid-json":JSON.stringify({ok:true,state:mock}));}else{jsonpReads++;res.setHeader("content-type","application/javascript");res.end(cb+"("+JSON.stringify({ok:true,state:mock})+");");}return;
   }
   const file=path.join(root,url.pathname==="/"?"index.html":url.pathname.slice(1));
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
   let data=fs.readFileSync(file);
-  if(file.endsWith("script.js"))data=String(data).replace(/const API_URL = "[^"]+";/,'const API_URL = "'+origin+'/mock-api";');
+  if(file.endsWith("script.js")&&!live)data=String(data).replace(/const API_URL = "[^"]+";/,'const API_URL = "'+origin+'/mock-api";');
   if(file.endsWith("index.html"))data=String(data).replace(/<script src="https:[^"]+" defer><\/script>/g,"").replace(/<link [^>]*href="https:\/\/fonts\.[^"]+"[^>]*>/g,"");
   const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml"};res.setHeader("content-type",mime[path.extname(file)]||"application/octet-stream");res.end(data);
 });
@@ -33,8 +34,8 @@ let chrome,ws;
   for(let i=0;i<200&&!page;i++){try{const targets=await (await fetch("http://127.0.0.1:"+debugPort+"/json/list",{signal:AbortSignal.timeout(1000)})).json();page=targets.find(x=>x.type==="page");}catch(_){}if(!page){if(exitCode!==null)break;await wait(100);}}
   if(!page)throw Error("Chromium não inicializou ("+bin+", exit="+exitCode+"): "+chromeLog);
   ws=new WebSocket(page.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
-  const pending=new Map(),errors=[];let id=0;
-  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}if(m.method==="Runtime.exceptionThrown")errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);};
+  const pending=new Map(),errors=[];let id=0,liveWrites=0;
+  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}if(m.method==="Runtime.exceptionThrown")errors.push(live?"runtime-exception":m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);if(live&&m.method==="Fetch.requestPaused"){const q=m.params,request=new URL(q.request.url),action=request.searchParams.get("action");const allowed=q.request.method==="GET"&&(!action||["health","getPhoto"].includes(action));if(!allowed)liveWrites++;ws.send(JSON.stringify({id:++id,method:allowed?"Fetch.continueRequest":"Fetch.failRequest",params:allowed?{requestId:q.requestId}:{requestId:q.requestId,errorReason:"BlockedByClient"}}));}};
   const cmd=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});
   const evaluate=async expression=>{const r=await cmd("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
   async function until(expr,ms=15000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(expr))return;await wait(80);}throw Error("Timeout: "+expr);}
@@ -42,6 +43,21 @@ let chrome,ws;
   await cmd("Page.enable");await cmd("Runtime.enable");await cmd("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
   await cmd("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{throw Error('synthetic permission denied')}}})"});
   await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  if(live){
+    // Fresh profile, no existing journal, only GET to the actual central API.
+    // No screenshots, payloads, names, links or raw records are logged or stored as artifacts.
+    await cmd("Fetch.enable",{patterns:[{urlPattern:"https://script.google.com/macros/*"},{urlPattern:"https://script.googleusercontent.com/*"}]});
+    await cmd("Page.navigate",{url:origin+"/"});
+    await until("!!document.querySelector('#bootOverlay')",30000);
+    const end=Date.now()+85000;
+    while(Date.now()<end){
+      const status=await evaluate("({opened:document.querySelector('#bootOverlay').hidden,error:!document.querySelector('#bootRetry').hidden,detail:document.querySelector('#bootDetail')?.textContent||'',assets:Number(document.querySelector('#statTypes').textContent),purchases:Number(document.querySelector('#purchaseNavCount').textContent)})");
+      if(status.opened){assert.equal(liveWrites,0);assert.ok(Number.isFinite(status.assets)&&Number.isFinite(status.purchases));assert.deepEqual(errors,[]);console.log("PASS: actual central API, browser opened, assets="+status.assets+", purchase rows="+status.purchases+", no writes");return;}
+      if(status.error){const phase=status.detail.split(":")[0];throw Error("Live initialization failed at "+(["comunicação","resposta da API","validação dos registros","armazenamento local","renderização da interface"].includes(phase)?phase:"unknown")+(status.detail.includes("callback")?" (callback)":status.detail.includes("30 s")?" (timeout)":status.detail.includes("Apps Script")?" (script transport)":""));}
+      await wait(250);
+    }
+    throw Error("Live initialization timeout");
+  }
   await cmd("Page.navigate",{url:origin+"/"});
   await until("!!document.querySelector('#bootOverlay')");assert.equal(await evaluate("document.querySelector('.app-shell').inert"),true);
   assert.equal(await evaluate("getComputedStyle(document.querySelector('#bootOverlay')).backgroundColor"),"rgba(0, 0, 0, 0)");
@@ -73,6 +89,6 @@ let chrome,ws;
   assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('midia-charts-v1')).charts.budget.wide"),true);
   assert.equal(unexpectedWrites,0,"Nenhum teste pode gravar dados.");
-  assert.ok(cloudRequests>=2);assert.deepEqual(errors,[],"Erros de execução JavaScript");
+  assert.ok(cloudRequests>=3);assert.ok(jsonReads>=2&&jsonpReads>=1,"JSON normal e fallback JSONP");assert.deepEqual(errors,[],"Erros de execução JavaScript");
   console.log("PASS: bootstrap, dados sintéticos, gráficos/recorte/layout, tema, QR manual/modal, 18 verificações de reflow, persistência, sem gravações.");
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{try{ws?.close();chrome?.kill("SIGKILL");server.close();await wait(200);fs.rmSync(profile,{recursive:true,force:true});}catch(_){}});

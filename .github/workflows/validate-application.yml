@@ -68,3 +68,17 @@ jobs:
           name: browser-evidence
           path: browser-evidence/
           if-no-files-found: ignore
+
+  central-read:
+    if: github.event_name == 'pull_request' && github.head_ref == 'correcao/base-central-1-12-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read-only integration check without production artifacts
+        env:
+          MIDIA_LIVE_READ_ONLY: '1'
+        run: node tests/browser-smoke.cjs
