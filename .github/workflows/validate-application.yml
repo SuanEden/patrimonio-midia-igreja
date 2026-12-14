@@ -6,6 +6,8 @@ on:
     paths:
       - 'script.js'
       - 'qr-reader.js'
+      - 'suan-core.js'
+      - 'suan-system.css'
       - 'tests/**'
       - 'docs/AI_PROJECT_MANIFEST*.json'
       - 'ui-controls.js'
@@ -17,6 +19,8 @@ on:
     paths:
       - 'script.js'
       - 'qr-reader.js'
+      - 'suan-core.js'
+      - 'suan-system.css'
       - 'tests/**'
       - 'docs/AI_PROJECT_MANIFEST*.json'
       - 'ui-controls.js'
@@ -42,7 +46,8 @@ jobs:
         run: |
           node --check script.js
           node --check qr-reader.js
-          node --test tests/qr-reader.test.cjs
+          node --check suan-core.js
+          node --test tests/*.test.cjs
           node --check ui-controls.js
       - name: Validate Apps Script JavaScript
         run: node --check apps-script/Code.js

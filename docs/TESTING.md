@@ -21,3 +21,15 @@ Limitações: clone direto indisponível por DNS. A API é descrita no README co
 - Testes locais: 16/16 aprovados. Blobs Git locais conferem com os remotos: módulo `73e71d94cb07e322d6598c33f3329e02fb4e9dae`, teste `c6a365cc92c594e477fd841164f7cc6b23ab631f`.
 - Manifesto remoto: verificações dos tipos, campos obrigatórios, enum, constantes, padrões, tamanho mínimo e formato básico URI aprovadas; ENG, RELEASE, UXUI, TOKENS e accessibility REQUIRED. Não equivale à certificação integral do JSON Schema.
 - PR [#33](https://github.com/SuanEden/patrimonio-midia-igreja/pull/33) em rascunho. Homologação visual e câmera física NOT_RUN; não mesclar ou publicar antes do aceite. Esta atualização é documental e não muda os arquivos de código validados.
+
+## Incremento transversal 1.12.0
+Base 277744f373938d62ecbe399c56cf476f0b85b21e. AI-BOOT reexecutado com a revisão 1.4, manifesto, código e README. Auditoria: navegação duplicada; falta de contrato global de diálogo/scroll; tema inicial e loading; gráficos com agregação por nome, sem seleção de registros; importação sem validação estrutural; números monetários calculados com floats; API anônima. Alterações por diferença, identidade e infra intactas.
+
+| Requisito | Implementação | Cenário | Estado inicial |
+|---|---|---|---|
+| COMP-DIALOG/NAV/THEME/SCROLL, REF-001/002/009/010 | ui-controls.js, script.js, index.html, suan-system.css | foco, modal aninhado, tema, abertura e scroll | NOT_RUN navegador |
+| COMP-CHART, REF-003/005/008 | suan-core.js, script.js, CSS | pastas homônimas, recorte, zero, ordem/largura | testes Node programados |
+| DATA-001/SEC-001 | suan-core.js, apps-script/Code.js | backup inválido, quantidades, duplicidade, URLs e fórmula | testes Node programados; autorização real PENDING |
+| REL-001 | versão 1.12.0 | CI e branch | CI PENDING, publicação bloqueada |
+
+Sem build/typecheck (JS estático). Executar node --test tests/*.test.cjs e CI. Inspeção visual, câmera física, teste de Apps Script em planilha isolada e segurança real não comprovados. REF-004/007 sem datas ou período; REF-006 decorativo sem gatilho. Não afirmar conformidade integral ou release enquanto houver bloqueio. Consulte DESIGN_SYSTEM.md e SECURITY.md.

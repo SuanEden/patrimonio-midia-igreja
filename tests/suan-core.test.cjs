@@ -1,0 +1,18 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const C=require("../suan-core.js");
+const state={assets:[{id:"a1",name:"Câmera",quantity:1,condition:"Bom",patrimony:"MID-0001"},{id:"a2",name:"Cabo",quantity:3,condition:"Regular"}],purchases:[{id:"folder-1",name:"Áudio",quantity:1,value:0},{id:"folder-2",name:"Áudio",quantity:1,value:0},{id:"p1",name:"Microfone",parentId:"folder-1",quantity:3,value:0.1,priority:"Alta",status:"Pendente"},{id:"p2",name:"Suporte",parentId:"folder-2",quantity:2,value:10.15,status:"Comprado",priority:"Baixa"}]};
+test("centavos exatos e multiplicação",()=>{assert.equal(C.cents("10.15"),1015);assert.equal(C.totalCents(state.purchases[2]),30);assert.equal(C.sumCents(state.purchases.slice(2)),2060);});
+test("rejeita centavos inválidos",()=>{for(const v of ["1.001","-1","Infinity","abc","1e3"])assert.throws(()=>C.cents(v));});
+test("quantidade integral",()=>{for(const v of [0,-1,1.5,Infinity])assert.throws(()=>C.quantity(v));});
+test("gráfico preserva IDs de pastas homônimas e registros exatos",()=>{const g=C.chartGroups(state,"budget");assert.equal(g.length,2);assert.equal(g.find(x=>x.key==="folder-1").value,30);assert.deepEqual(g.find(x=>x.key==="folder-1").records.map(r=>r.id),["p1"]);assert.equal(g.reduce((n,x)=>n+x.value,0),2060);});
+test("gráfico de conservação usa unidades",()=>{const g=C.chartGroups(state,"condition");assert.equal(g.find(x=>x.key==="Regular").value,3);assert.equal(g.reduce((n,x)=>n+x.value,0),4);});
+test("gráficos de compras ignoram pastas",()=>{for(const id of ["progress","priority"])assert.equal(C.chartGroups(state,id).reduce((n,x)=>n+x.value,0),2);});
+test("identificação conta registros",()=>assert.equal(C.chartGroups(state,"identification").reduce((n,x)=>n+x.value,0),2));
+test("zero sem porcentagem enganosa",()=>assert.equal(C.percentage(0,0),null));
+test("percentual reconcilia recorte",()=>assert.equal(C.percentage(25,100),25));
+test("layout migra v1 e recupera IDs sem duplicatas",()=>{const x=C.normalizeLayout({order:["b","b","x"],a:{type:"pie",wide:true}},["a","b"]);assert.deepEqual(x.order,["b","a"]);assert.equal(x.charts.a.type,"pie");assert.equal(x.charts.a.wide,true);});
+test("reordenação preserva configuração",()=>assert.deepEqual(C.moveLayout(["a","b","c"],"b",-1),["b","a","c"]));
+test("backup válido sem perda de vínculo",()=>{const x=C.validateBackup(state);assert.equal(x.purchases[2].parentId,"folder-1");assert.equal(x.assets[1].quantity,3);});
+test("backup rejeita duplicata de patrimônio",()=>assert.throws(()=>C.validateBackup({...state,assets:[state.assets[0],{...state.assets[0],id:"a3"}]})));
+test("backup rejeita hierarquia inválida e URL executável",()=>{assert.throws(()=>C.validateBackup({...state,assets:[{...state.assets[0],parentId:"missing"}]}));assert.throws(()=>C.validateBackup({...state,assets:[{...state.assets[0],url:"javascript:alert(1)"}]}));});
+test("backup rejeita IDs duplicados e valores não finitos",()=>{assert.throws(()=>C.validateBackup({...state,assets:[state.assets[0],state.assets[0]]}));assert.throws(()=>C.validateBackup({...state,purchases:[{...state.purchases[2],value:Infinity}]}));});
