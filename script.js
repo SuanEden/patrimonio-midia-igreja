@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.12.2";
+  const APP_VERSION = "1.12.3";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -274,8 +274,14 @@
     if(!inlineExpandedFolders.has(folderExpansionKey(kind,item.id)))return "";
     const purchase=kind==="purchase";
     const heading=purchase?["Produto","Qtd.","Unitário","Total","Situação","Link","Editar"]:["Equipamento","Qtd.","Patrimônio","Conservação","Link","Editar"];
-    const rows=children.map(x=>'<tr><td>'+(purchase?'':selectionBox(x))+'<strong>'+escapeHTML(x.name)+'</strong>'+(purchase?'<small>'+escapeHTML(x.priority||"Média")+'</small>':'')+'</td><td>'+Number(x.quantity)+'</td>'+(purchase?'<td>'+money(x.value)+'</td><td>'+money(C.totalCents(x)/100)+'</td><td>'+escapeHTML(x.status||"Pendente")+'</td>':'<td>'+escapeHTML(x.patrimony||"—")+'</td><td>'+escapeHTML(x.condition||"Não informado")+'</td>')+'<td>'+(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':'—')+'</td><td><button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button></td></tr>').join("");
-    return '<div class="inline-folder-detail"><div class="inline-folder-table-scroll"><table class="inline-folder-table"><thead><tr>'+heading.map(t=>'<th scope="col">'+t+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(!children.length?'<p>Nenhum subitem cadastrado.</p>':'')+'<div class="inline-folder-footer">'+(purchase?'<strong>Total: '+money(children.reduce((n,x)=>n+C.totalCents(x)/100,0))+'</strong>':'')+'<button type="button" class="secondary-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'">Abrir pasta completa ↗</button></div></div>';
+    const rows=children.map(x=>{
+      const cells=[(purchase?"":selectionBox(x))+"<strong>"+escapeHTML(x.name)+"</strong>"+(purchase?"<small>"+escapeHTML(x.priority||"Média")+"</small>":""),String(Number(x.quantity))];
+      if(purchase)cells.push(money(x.value),money(C.totalCents(x)/100),escapeHTML(x.status||"Pendente"));
+      else cells.push(escapeHTML(x.patrimony||"—"),escapeHTML(x.condition||"Não informado"));
+      cells.push(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':"—",'<button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button>');
+      return '<tr role="row">'+cells.map((value,i)=>'<td role="cell" data-label="'+heading[i]+'"><span class="folder-cell-value">'+value+'</span></td>').join("")+'</tr>';
+    }).join("");
+    return '<div class="inline-folder-detail"><div class="inline-folder-table-scroll"><table class="inline-folder-table" role="table" aria-label="'+escapeHTML((purchase?"Produtos de ":"Equipamentos de ")+item.name)+'"><thead role="rowgroup"><tr role="row">'+heading.map(t=>'<th scope="col" role="columnheader">'+t+'</th>').join("")+'</tr></thead><tbody role="rowgroup">'+rows+'</tbody></table></div>'+(!children.length?'<p>Nenhum subitem cadastrado.</p>':'')+'<div class="inline-folder-footer">'+(purchase?'<strong>Total: '+money(C.sumCents(children)/100)+'</strong>':'')+'<button type="button" class="secondary-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'">Abrir pasta completa ↗</button></div></div>';
   }
   function childrenPanel(list,item,kind){
     const children=list.filter(x=>parentOf(list,x)?.id===item.id);

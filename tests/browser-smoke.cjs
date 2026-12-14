@@ -3,7 +3,7 @@ const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),http
 const {spawn,execFileSync}=require("node:child_process");
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const root=process.cwd(),profile=fs.mkdtempSync(path.join(os.tmpdir(),"midia-ci-"));
-const mock={assets:[{id:"a1",name:"Câmera fictícia",category:"Vídeo e câmeras",quantity:1,patrimony:"MID-0001",condition:"Bom"},{id:"a2",name:"Cabo fictício",category:"Cabos e conexões",quantity:3,condition:"Regular"}],purchases:[{id:"folder-1",name:"Áudio",quantity:1,value:0,priority:"Média",status:"Pendente"},{id:"p1",name:"Microfone fictício",parentId:"folder-1",quantity:3,value:0.1,priority:"Alta",status:"Pendente"},{id:"p2",name:"Suporte fictício",quantity:2,value:10.15,status:"Comprado",priority:"Baixa"}]};
+const mock={assets:[{id:"a1",name:"Câmera fictícia",category:"Vídeo e câmeras",quantity:1,patrimony:"MID-0001",condition:"Bom"},{id:"a2",name:"Cabo fictício",category:"Cabos e conexões",quantity:3,condition:"Regular"}],purchases:[{id:"folder-1",name:"Áudio",quantity:1,value:0,priority:"Média",status:"Pendente"},{id:"p1",name:"Microfone fictício",parentId:"folder-1",quantity:3,value:0.1,priority:"Alta",status:"Pendente"},{id:"folder-2",name:"Identificação patrimonial de teste",quantity:1,value:0,priority:"Média",status:"Pendente"},{id:"p2",name:"Suporte fictício — etiquetas patrimoniais personalizadas com QR Code individual e identificação de equipamento",parentId:"folder-2",quantity:2,value:10.15,status:"Comprado",priority:"Baixa",url:"https://example.com/item"}]};
 let origin,cloudRequests=0,unexpectedWrites=0,jsonReads=0,jsonpReads=0,postCount=0,statusJsonReads=0,statusJsonpReads=0,blockReceipts=true;
 const receipts=new Set();
 const live=process.env.MIDIA_LIVE_READ_ONLY==="1";
@@ -99,6 +99,28 @@ let chrome,ws;
       if([375,1440].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/"+name+"-"+width+"-dark.png",Buffer.from(shot.data,"base64"));}
     }
   }
+  // Expand both purchase columns: this was the reported regression.
+  const folderSelector=id=>'#purchaseKanban [data-expand-folder="'+id+'"]';
+  for(const width of [320,375,768,1024,1280,1440]){
+    await cmd("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+    await click((width<=760?".mobile-nav":".nav")+' [data-view="purchases"]');
+    for(const id of ["folder-1","folder-2"]){
+      const selector=folderSelector(id);
+      if(await evaluate("document.querySelector("+JSON.stringify(selector)+").getAttribute('aria-expanded')==='false'"))await click(selector);
+    }
+    await wait(120);
+    const layout=await evaluate("Array.from(document.querySelectorAll('#purchaseKanban .purchase-folder-card')).filter(x=>x.getClientRects().length).map(card=>{const col=card.closest('.kanban-column').getBoundingClientRect(),r=card.getBoundingClientRect(),foot=card.querySelector('.inline-folder-footer button').getBoundingClientRect(),scroll=card.querySelector('.inline-folder-table-scroll');return {inside:r.right<=col.right+1&&r.left>=col.left-1,button:foot.right<=r.right+1&&foot.left>=r.left-1,scroll:scroll.scrollWidth<=scroll.clientWidth+2}})");
+    assert.equal(layout.length,2);
+    for(const item of layout)assert.ok(item.inside&&item.button&&item.scroll,"expanded folder overflow at "+width+": "+JSON.stringify(item));
+    if([375,1280].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/folders-"+width+".png",Buffer.from(shot.data,"base64"));}
+    await click((width<=760?".mobile-nav":".nav")+' [data-view="overview"]');
+    await click('[data-chart-id="budget"][data-chart-key="folder-2"]');
+    const detail=await evaluate("(()=>{const m=document.querySelector('.chart-detail-modal'),t=m.querySelector('.chart-detail-scroll'),b=m.querySelector('#chartDetailExport');return {modal:m.scrollWidth<=m.clientWidth+2,table:t.scrollWidth<=t.clientWidth+2,button:b.getBoundingClientRect().right<=m.getBoundingClientRect().right+1}})()");
+    assert.ok(detail.modal&&detail.table&&detail.button,"indicator overflow at "+width+": "+JSON.stringify(detail));
+    if([375,1280].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/indicator-"+width+".png",Buffer.from(shot.data,"base64"));}
+    await click('#chartDetailModal [data-close="chartDetailModal"]');
+  }
+  await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await click('#themeToggle');assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
   await cmd("Page.reload",{ignoreCache:true});await until("document.querySelector('#bootOverlay')?.hidden");
   assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");

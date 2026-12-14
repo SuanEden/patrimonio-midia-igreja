@@ -12,3 +12,6 @@ Hotfix de inicialização, sem alteração de backend, esquema, dados ou credenc
 
 ## 1.12.2
 Correção da confirmação de sincronização e recuperação de fila já existente. Sem mudanças de API, planilha, permissões, IDs ou armazenamento. Validação de escrita exclusivamente sintética; confirmação no dispositivo depende do reenvio da fila do usuário.
+
+## 1.12.3
+Correção incremental de interface: expansão de pastas Kanban e detalhe de indicadores sem overflow horizontal involuntário. Sem mudanças na API ou armazenamento. Publicação solicitada pelo proprietário, condicionada aos testes desta alteração. Pendências anteriores de autorização e câmera física continuam fora deste escopo.
