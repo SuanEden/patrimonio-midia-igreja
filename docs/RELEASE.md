@@ -18,3 +18,6 @@ Correção incremental de interface: expansão de pastas Kanban e detalhe de ind
 
 ## 1.12.4
 Incremento de versão solicitado pelo proprietário. Atualiza APP_VERSION, versão exibida e referências de cache dos recursos locais previamente versionados no HTML. Nenhuma alteração funcional, de dados ou de API. Base 1.12.3: CI 49367210277 e GitHub Pages 49367206607 aprovados; validação da nova publicação a confirmar.
+
+## 1.13.0
+Adoção incremental de SUAN-MASTER 1.5, módulo MOBILE/REF-013. Sem alterações de API, regras de domínio ou armazenamento. Publicação condicionada à verificação dos testes de interface; registrar limites de homologação.

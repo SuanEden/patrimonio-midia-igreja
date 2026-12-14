@@ -1,7 +1,7 @@
 {
   "standard": {
     "id": "SUAN-MASTER",
-    "revision": "1.4",
+    "revision": "1.5",
     "source": "https://docs.google.com/document/d/1ORuJD300-dV3BC6F5AUB49o2wZ8Hid5aEcNZdcZCytU/edit"
   },
   "project": {
@@ -108,6 +108,14 @@
     "REF-008": {
       "status": "ACTIVE",
       "reason": "Ordem e largura persistidas; drag e alternativas por botão"
+    },
+    "MOBILE": {
+      "status": "REQUIRED",
+      "reason": "Interface de gestão utilizada no celular; MOB-001–012 e MOB-QA em todas as rotas."
+    },
+    "REF-013": {
+      "status": "ACTIVE",
+      "reason": "Shell, navegação, formulários, filtros, gráficos, listas, modais e matriz mobile inspirados no comportamento NEXO Bank; marca própria."
     }
   },
   "stack": {

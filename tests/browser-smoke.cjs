@@ -120,8 +120,40 @@ let chrome,ws;
     if([375,1280].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/indicator-"+width+".png",Buffer.from(shot.data,"base64"));}
     await click('#chartDetailModal [data-close="chartDetailModal"]');
   }
+  // MOB-QA: mobile touch emulation, both themes, all routes and short landscape.
+  const mobileCases=[[320,844],[360,844],[375,844],[390,844],[430,844],[760,844],[390,450],[740,420]];
+  async function checkMobile(label,selector){
+    const result=await evaluate("(()=>{const w=document.documentElement.clientWidth,el=document.querySelector("+JSON.stringify(selector)+"),r=el.getBoundingClientRect();return {width:w,scroll:document.documentElement.scrollWidth,left:r.left,right:r.right,visible:!!el.getClientRects().length}})()");
+    assert.ok(result.visible&&result.scroll<=result.width+1&&result.left>=-1&&result.right<=result.width+1,label+" "+JSON.stringify(result));
+  }
+  await cmd("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
+  for(const theme of ["dark","light"]){
+    if(await evaluate("document.documentElement.dataset.theme")!==theme)await click("#themeToggle");
+    for(const [width,height] of mobileCases){
+      await cmd("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:true,screenOrientation:{type:width>height?"landscapePrimary":"portraitPrimary",angle:width>height?90:0}});
+      for(const route of ["overview","inventory","purchases"]){
+        await click('.mobile-nav [data-view="'+route+'"]');await wait(80);
+        await checkMobile(theme+" "+width+" "+route,".view.active");
+        await checkMobile("topbar",".topbar");await checkMobile("navigation",".mobile-nav");
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('#sidebar')).display"),"none");
+        if(width===320||width===390){
+          const dialog=route==="inventory"?"assetModal":route==="purchases"?"purchaseModal":null;
+          if(dialog){
+            await click(route==="inventory"?"#addAssetButton":"#addPurchaseButton");await checkMobile(dialog,"#"+dialog+" .modal");
+            const sizes=await evaluate("Array.from(document.querySelectorAll('#"+dialog+" input:not([type=hidden],[type=file],[type=checkbox]),#"+dialog+" select')).filter(x=>x.getClientRects().length).map(x=>parseFloat(getComputedStyle(x).fontSize))");
+            assert.ok(sizes.length&&sizes.every(x=>x>=16),"16px form fields");
+            await click('#'+dialog+' [data-close="'+dialog+'"]');
+          }
+          if(width===390&&height===844){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/mobile-"+theme+"-"+route+".png",Buffer.from(shot.data,"base64"));}
+        }
+      }
+      await click("#mobileSettings");await checkMobile("tools","#utilitiesModal .modal");await click('#utilitiesModal [data-close="utilitiesModal"]');
+    }
+  }
+  await cmd("Emulation.setTouchEmulationEnabled",{enabled:false});
   await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await click('#themeToggle');assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
+  if(await evaluate("document.documentElement.dataset.theme")!=="light")await click("#themeToggle");
+  assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
   await cmd("Page.reload",{ignoreCache:true});await until("document.querySelector('#bootOverlay')?.hidden");
   assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('midia-charts-v1')).charts.budget.wide"),true);
