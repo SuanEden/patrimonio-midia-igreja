@@ -35,11 +35,12 @@
     return {assets: [], purchases: []};
   }
   let syncTimer;
-  let bootComplete=false;
-  function bootStatus(message,error=false){$("bootMessage").textContent=message;$("bootRetry").hidden=!error;$("bootBackup").hidden=!error||!(state.assets.length||state.purchases.length);$("bootLoader").hidden=error;}
+  let bootComplete=false,verifiedOffline=false;
+  function bootStatus(message,error=false){$("bootMessage").textContent=message;$("bootRetry").hidden=!error;$("bootBackup").hidden=!error||!(state.assets.length||state.purchases.length);$("bootOffline").hidden=!error||!verifiedOffline;$("bootLoader").hidden=error;}
   function endBoot(){if(bootComplete)return;bootComplete=true;$("bootOverlay").hidden=true;document.documentElement.removeAttribute("data-boot");document.querySelector(".app-shell").inert=false;}
-  $("bootRetry").addEventListener("click",()=>{bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){endBoot();render();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
+  $("bootRetry").addEventListener("click",()=>{bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
   $("bootBackup").addEventListener("click",()=>$("backupButton").click());
+  $("bootOffline").addEventListener("click",()=>{if(!verifiedOffline)return;render();endBoot();syncIndicator();});
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
   function refreshSystem(){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}if(syncRunning){showToast("Aguarde o envio atual; as demais alterações ficam na fila.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));persistJournal().then(()=>location.replace(url.href)).catch(markSyncFault);}
@@ -56,9 +57,9 @@
     syncPersist=syncPersist.catch(()=>{}).then(async()=>{const db=await syncDb();await new Promise((resolve,reject)=>{const t=db.transaction("data","readwrite");t.objectStore("data").put(snapshot,"journal");t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error("Armazenamento cancelado"));});});
     return syncPersist;
   }
-  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";}
+  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;}
   function queueRetry(){clearTimeout(syncTimer);if(syncAttempts<5)syncTimer=setTimeout(syncToCloud,Math.min(60000,2000*Math.pow(2,syncAttempts)));}
-  function markSyncFault(error){syncFault=String(error?.message||error);syncAttempts++;syncIndicator();showToast("Falha na sincronização. Dados preservados localmente: "+syncFault);queueRetry();}
+  function markSyncFault(error){syncFault=String(error?.message||error);syncAttempts++;syncIndicator();showToast("Falha na sincronização. Não feche a página se o armazenamento falhou: "+syncFault);queueRetry();}
   function diffRows(before,after){
     const changes=[];
     for(const kind of ["assets","purchases"]){
@@ -81,7 +82,7 @@
     if(!syncInitialized||syncRunning||!syncQueue.length)return;
     syncRunning=true;syncIndicator();
     try{
-      await syncPersist;
+      await persistJournal();
       while(syncQueue.length){
         const op=syncQueue[0];
         let result;
@@ -110,7 +111,7 @@
     }catch(e){markSyncFault(e);}finally{syncRunning=false;syncIndicator();}
   }
   async function initializeJournal(){
-    try{const saved=await dbRead();if(saved?.queue?.length&&saved.local&&saved.base){syncQueue=saved.queue;state=saved.local;syncBase=saved.base;cloudReady=true;}else syncBase=clone(state);syncInitialized=true;syncIndicator();return true;}
+    try{const saved=await dbRead();if(saved?.local&&saved.base){C.validateBackup(saved.local);C.validateBackup(saved.base);verifiedOffline=true;syncQueue=Array.isArray(saved.queue)?saved.queue:[];state=saved.local;syncBase=saved.base;cloudReady=!!syncQueue.length;}else syncBase=clone(state);syncInitialized=true;syncIndicator();return true;}
     catch(e){syncFault="Armazenamento local indisponível: "+e.message;syncIndicator();showToast(syncFault);return false;}
   }
   let cloudLoadPromise=null, cloudError="", cloudRetryTimer=null, cloudRetryCount=0;
@@ -148,7 +149,7 @@
         state=C.validateBackup(response.state);syncBase=clone(state);await persistJournal();
         cloudReady=true;cloudError="";cloudRetryCount=0;
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
-        restoreRefreshFolder();endBoot();render();
+        restoreRefreshFolder();render();endBoot();
         if($("scannerModal").classList.contains("hidden"))openPatrimonyFromUrl();
         document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
         return true;
@@ -261,7 +262,7 @@
     if(!folder)return;
     const list=(kind==="asset"?state.assets:state.purchases).filter(x=>x.parentId===folder.id);
     $(kind+"FolderName").textContent=folder.name;
-    $(kind+"FolderInfo").textContent=list.length+" "+(kind==="asset"?"equipamentos":"produtos")+(kind==="purchase"?" · "+money(list.reduce((n,x)=>n+C.totalCents(x)/100,0)):"");
+    $(kind+"FolderInfo").textContent=list.length+" "+(kind==="asset"?"equipamentos":"produtos")+(kind==="purchase"?" · "+money(C.sumCents(list)/100):"");
   }
   document.addEventListener("click",e=>{
     const expand=e.target.closest("[data-expand-folder]");
@@ -1420,9 +1421,9 @@
 
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
   function restoreRefreshView(){
-    const params=new URLSearchParams(location.search);let view=params.get("aba");
+    const params=new URLSearchParams(location.search);let view=params.get("aba")||params.get("view");
     if(!view){try{view=sessionStorage.getItem("midia-active-view");}catch(_){}}
-    if(["overview","inventory","purchases"].includes(view))setView(view);
+    setView(["overview","inventory","purchases"].includes(view)?view:"overview");
   }
   function restoreRefreshFolder(){
     const params=new URLSearchParams(location.search),view=params.get("aba"),id=params.get("pasta");
@@ -1434,5 +1435,5 @@
   }
   bindInventoryKanban();
   restoreRefreshView();
-  initializeJournal().then(ok=>{if(ok){if(syncQueue.length){endBoot();render();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});
+  initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});
 })();

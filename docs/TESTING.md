@@ -33,3 +33,6 @@ Base 277744f373938d62ecbe399c56cf476f0b85b21e. AI-BOOT reexecutado com a revisã
 | REL-001 | versão 1.12.0 | CI e branch | CI PENDING, publicação bloqueada |
 
 Sem build/typecheck (JS estático). Executar node --test tests/*.test.cjs e CI. Inspeção visual, câmera física, teste de Apps Script em planilha isolada e segurança real não comprovados. REF-004/007 sem datas ou período; REF-006 decorativo sem gatilho. Não afirmar conformidade integral ou release enquanto houver bloqueio. Consulte DESIGN_SYSTEM.md e SECURITY.md.
+
+### Segunda etapa de validação
+CI do commit 464f57b7370ad433c42f2879246fbf5e8e943138: [49352281055](https://github.com/SuanEden/patrimonio-midia-igreja/actions/runs/49352281055) concluída com sucesso. Novos testes unitários de domínio e autoridade registrados. Adicionado teste real em Chromium via CDP, com API local sintética, nenhum POST para produção, validação de abertura, modal/QR manual, recorte, layout, tema e reflow em 320/375/430/768/1024/1440. Resultados dessa nova execução ainda PENDING; capturas geradas pelo teste não equivalem a inspeção visual humana. Câmera real continua NOT_RUN. Contingência: somente journal recuperado e validado pode permitir escolha explícita de uso da cópia local; sem carregar inventário inicial fictício. Retry persiste journal antes de transmitir.

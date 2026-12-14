@@ -51,3 +51,20 @@ jobs:
           node --check ui-controls.js
       - name: Validate Apps Script JavaScript
         run: node --check apps-script/Code.js
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Browser smoke with isolated synthetic API
+        run: node tests/browser-smoke.cjs
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: browser-evidence/
+          if-no-files-found: ignore
