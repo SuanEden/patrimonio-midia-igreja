@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'script.js'
+      - 'qr-reader.js'
+      - 'tests/**'
+      - 'docs/AI_PROJECT_MANIFEST*.json'
       - 'ui-controls.js'
       - 'index.html'
       - 'style.css'
@@ -13,6 +16,9 @@ on:
   pull_request:
     paths:
       - 'script.js'
+      - 'qr-reader.js'
+      - 'tests/**'
+      - 'docs/AI_PROJECT_MANIFEST*.json'
       - 'ui-controls.js'
       - 'index.html'
       - 'style.css'
@@ -35,6 +41,8 @@ jobs:
       - name: Validate frontend JavaScript
         run: |
           node --check script.js
+          node --check qr-reader.js
+          node --test tests/qr-reader.test.cjs
           node --check ui-controls.js
       - name: Validate Apps Script JavaScript
         run: node --check apps-script/Code.js

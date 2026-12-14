@@ -4,7 +4,7 @@
   const THEME_KEY = "midia-patrimonio-theme";
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.11.0";
+  const APP_VERSION = "1.11.1";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   const initialAssets = [
     ["HDMI","Cabos e conexões",6],
@@ -747,15 +747,51 @@
     if(b.id==="printPatrimonyLabels")printPatrimonyLabels();
   });
 
-  let scannerStream=null,scannerGeneration=0,scannerMode="lookup",scannerFrame=0;
-  function stopScanner(){scannerGeneration++;cancelAnimationFrame(scannerFrame);if(scannerStream)scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null;$("scannerVideo").srcObject=null;}
-  function parseScannedPatrimony(raw){
-    let code=normalizePatrimony(raw);
-    try{const u=new URL(String(raw).trim()),base=new URL(patrimonyBase);if(u.origin!==base.origin||u.pathname!==base.pathname)return "";code=normalizePatrimony(u.searchParams.get("patrimonio"));}catch(_){}
-    const short=code.match(/^(?:MID[\s-]*)?(\d{1,4})$/);
-    if(short)code="MID-"+short[1].padStart(4,"0");
-    return patrimonyCodes.includes(code)?code:"";
+  let scannerStream=null,scannerGeneration=0,scannerMode="lookup",scannerFrame=0,scannerPhotoBusy=false;
+  let scannerReturnFocus=null,scannerInert=[];
+  function stopScanner(){scannerGeneration++;cancelAnimationFrame(scannerFrame);if(scannerStream)scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null;$("scannerVideo").srcObject=null;scannerPhotoBusy=false;$("scannerPhoto").disabled=false;$("scannerPhotoInput").value="";}
+  function openScannerDialog(){
+    const modal=$("scannerModal");
+    if(modal.classList.contains("hidden")){
+      scannerReturnFocus=document.activeElement;
+      scannerInert=[...document.body.children].filter(el=>el!==modal&&el.tagName!=="SCRIPT").map(el=>[el,el.inert]);
+      scannerInert.forEach(([el])=>{el.inert=true;});
+    }
+    openModal("scannerModal");$("scannerTitle").focus();
   }
+  function restoreScannerFocus(){
+    scannerInert.forEach(([el,was])=>{el.inert=was;});scannerInert=[];
+    const target=scannerReturnFocus;scannerReturnFocus=null;
+    if(target?.isConnected)target.focus();
+  }
+  function decodeQrPixels(source,width,height,maxEdge=1920){
+    if(typeof window.jsQR!=="function"||!width||!height)return "";
+    const canvas=$("scannerCanvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});
+    if(!ctx)return "";
+    const scale=Math.min(1,maxEdge/Math.max(width,height));
+    canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+    ctx.drawImage(source,0,0,canvas.width,canvas.height);
+    const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+    return window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";
+  }
+  async function readQrPhoto(file){
+    if(!file||scannerPhotoBusy)return;
+    if(file.size>20*1024*1024){$("scannerStatus").textContent="Imagem muito grande. Escolha uma foto de até 20 MB.";$("scannerPhotoInput").value="";return;}
+    const generation=scannerGeneration;scannerPhotoBusy=true;$("scannerPhoto").disabled=true;
+    const objectUrl=URL.createObjectURL(file);
+    try{
+      $("scannerStatus").textContent="Lendo QR Code da imagem…";
+      const image=new Image();
+      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=objectUrl;});
+      if(generation!==scannerGeneration)return;
+      let raw=decodeQrPixels(image,image.naturalWidth,image.naturalHeight,2400);
+      if(!parseScannedPatrimony(raw)&&"BarcodeDetector" in window){try{const detector=new window.BarcodeDetector({formats:["qr_code"]});const hits=await Promise.race([detector.detect(image),new Promise(resolve=>setTimeout(()=>resolve([]),700))]);raw=window.PatrimonyQr.selectQr(hits.map(x=>x.rawValue),()=>raw,parseScannedPatrimony);}catch(_){}}
+      if(generation!==scannerGeneration)return;
+      if(raw)acceptScannedPatrimony(raw);else $("scannerStatus").textContent="Nenhum QR reconhecido na imagem. Tente uma foto nítida ou digite o código.";
+    }catch(_){if(generation===scannerGeneration)$("scannerStatus").textContent="Não foi possível ler a imagem. Use uma foto JPEG/PNG ou digite o código.";}
+    finally{URL.revokeObjectURL(objectUrl);if(generation===scannerGeneration){scannerPhotoBusy=false;$("scannerPhoto").disabled=false;$("scannerPhotoInput").value="";}}
+  }
+  function parseScannedPatrimony(raw){return window.PatrimonyQr.parsePatrimony(raw,patrimonyBase);}
   let scanQueue=[],scanPosition=0,scanUsed=new Set(),scanPaused=false;
   function queueLabel(){const a=state.assets.find(x=>x.id===scanQueue[scanPosition]);return "Item "+(scanPosition+1)+" de "+scanQueue.length+" — "+(a?.name||"Item removido");}
   let qrSaving=false, pendingQr=null;
@@ -819,7 +855,7 @@
     scanPaused=false;$("scannerNext").hidden=true;
     $("scannerTitle").textContent=mode==="queue"?queueLabel():mode==="form"?"Escanear para vincular":"Escanear patrimônio";
     $("scannerManual").value="";$("scannerStatus").textContent="Permita o acesso à câmera. Você também pode digitar o código.";
-    openModal("scannerModal");
+    openScannerDialog();
     if(!navigator.mediaDevices?.getUserMedia){$("scannerStatus").textContent="Câmera indisponível neste navegador. Digite o código ou cole o link.";return;}
     try{
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
@@ -827,32 +863,46 @@
       scannerStream=stream;const video=$("scannerVideo");video.srcObject=stream;await video.play();
       if(generation!==scannerGeneration)return;
       let detector=null;try{if("BarcodeDetector" in window)detector=new window.BarcodeDetector({formats:["qr_code"]});}catch(_){}
-      const canvas=$("scannerCanvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});let last=0;
-      $("scannerStatus").textContent="Posicione o QR Code dentro da câmera.";
+      let last=0;
+      $("scannerStatus").textContent="Posicione o QR Code dentro da câmera. Se necessário, aproxime a etiqueta ou use uma foto.";
       async function frame(now){
         if(generation!==scannerGeneration)return;
-        if(video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0&&now-last>180&&document.activeElement!==$("scannerManual")){
-          last=now;let raw="";
-          if(detector){try{raw=(await detector.detect(video))[0]?.rawValue||"";}catch(_){detector=null;}}
+        const manual=$("scannerManual");
+        const queueBlocked=scannerMode==="queue"&&(scanPaused||qrSaving||pendingQr);
+        if(!scannerPhotoBusy&&!queueBlocked&&video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0&&now-last>250&&!(document.activeElement===manual&&manual.value.trim())){
+          last=now;let hits=[];
+          if(detector){let timer;try{const result=await Promise.race([detector.detect(video),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),450);})]);if(result===null)detector=null;else hits=result.map(x=>x.rawValue);}catch(_){detector=null;}finally{clearTimeout(timer);}}
           if(generation!==scannerGeneration)return;
-          if(!raw&&typeof window.jsQR==="function"&&ctx){try{const scale=Math.min(1,1280/video.videoWidth);canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}catch(_){/* retry on next frame */}}
-          if(raw&&acceptScannedPatrimony(raw))return;
-          if(!detector&&typeof window.jsQR!=="function")$("scannerStatus").textContent="Leitor indisponível. Digite o código ou cole o link.";
+          if(!scannerPhotoBusy){
+            const raw=window.PatrimonyQr.selectQr(hits,()=>{try{return decodeQrPixels(video,video.videoWidth,video.videoHeight);}catch(_){return "";}},parseScannedPatrimony);
+            if(raw&&acceptScannedPatrimony(raw))return;
+            if(!detector&&typeof window.jsQR!=="function")$("scannerStatus").textContent="Leitor indisponível. Verifique a conexão ou digite o código.";
+          }
         }
         if(generation===scannerGeneration)scannerFrame=requestAnimationFrame(frame);
       }
       scannerFrame=requestAnimationFrame(frame);
     }catch(_){if(generation===scannerGeneration){stopScanner();$("scannerStatus").textContent="Não foi possível abrir a câmera. Confira a permissão ou digite o código.";}}
   }
-  $("scanPatrimony").addEventListener("click",()=>{if(pendingQr){openModal("scannerModal");commitQr();return;}scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
+  $("scanPatrimony").addEventListener("click",()=>{if(pendingQr){openScannerDialog();commitQr();return;}scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
   $("scanAssetPatrimony").addEventListener("click",()=>startScanner("form"));
   $("scannerReconnect").addEventListener("click",async()=>{if(pendingQr){await commitQr();return;}cloudRetryCount=0;$("scannerStatus").textContent="Reconectando…";const ok=await loadFromCloud();$("scannerStatus").textContent=ok?"Conectado. Escaneie ou confirme o código.":"Falha: "+cloudError;});
+  $("scannerPhoto").addEventListener("click",()=>$("scannerPhotoInput").click());
+  $("scannerPhotoInput").addEventListener("change",e=>readQrPhoto(e.target.files[0]));
+  $("scannerModal").addEventListener("keydown",e=>{
+    if(e.key!=="Tab")return;
+    const controls=[...$("scannerModal").querySelectorAll("button:not([disabled]),input:not([disabled]),a[href]")].filter(el=>el.getClientRects().length&&!el.hidden);
+    if(!controls.length)return;
+    const first=controls[0],last=controls[controls.length-1];
+    if(e.shiftKey&&(document.activeElement===first||!controls.includes(document.activeElement))){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+  });
   $("scannerSubmit").addEventListener("click",()=>acceptScannedPatrimony($("scannerManual").value));
   $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
   window.addEventListener("pagehide",stopScanner);
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
   function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField && id!=="scannerModal") window.setTimeout(() => {if(!modal.classList.contains("hidden")&&$("scannerModal").classList.contains("hidden"))firstField.focus();}, 80); }
-  function closeModal(id) { if(id==="scannerModal")stopScanner(); $(id).classList.add("hidden"); document.body.style.overflow = document.querySelector(".modal-backdrop:not(.hidden)")?"hidden":""; }
+  function closeModal(id) { if(id==="scannerModal")stopScanner(); $(id).classList.add("hidden"); if(id==="scannerModal")restoreScannerFocus(); document.body.style.overflow = document.querySelector(".modal-backdrop:not(.hidden)")?"hidden":""; }
   function editAsset(id) {
     const a = state.assets.find(x => x.id === id);
     if (!a) return;
@@ -1052,7 +1102,7 @@
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
-    const openModalElement = document.querySelector(".modal-backdrop:not(.hidden)");
+    const openModalElement = !$("scannerModal").classList.contains("hidden")?$("scannerModal"):document.querySelector(".modal-backdrop:not(.hidden)");
     if (openModalElement) closeModal(openModalElement.id);
   });
   document.querySelectorAll(".modal-backdrop").forEach(backdrop => backdrop.addEventListener("click",e => { if (e.target === backdrop) closeModal(backdrop.id); }));

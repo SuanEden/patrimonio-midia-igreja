@@ -755,3 +755,11 @@ html[data-theme="dark"]{--muted:#bdbed7;--muted-2:#a9abca}
  #view-inventory .page-heading{gap:12px;margin-bottom:16px}#view-inventory .page-heading-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}#view-inventory .page-heading-actions button{width:100%;min-width:0;white-space:normal;font-size:13px;padding:8px;min-height:44px}#view-inventory .page-heading-actions button[hidden]{display:none}
  #view-inventory .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#view-inventory .toolbar .search-box,#view-inventory #patrimonyFilter,#view-inventory .result-count{grid-column:1/-1}#view-inventory .toolbar select{width:100%;min-width:0;min-height:44px;font-size:14px;padding-inline:8px}#view-inventory .toolbar .search-box{width:100%;min-width:0}#view-inventory .mobile-card-toggle small{line-height:1.45;white-space:normal}#view-inventory .inventory-table-panel tr{padding:12px;gap:8px}#view-inventory .inventory-table-panel tr.expanded td:first-child{grid-column:1/-1}#view-inventory .inventory-table-panel tr.expanded td:nth-child(3){grid-column:1/-1}#view-inventory .inventory-table-panel .patrimony-input{width:100%;max-width:none}
 }
+
+/* Leitor QR — mantém tokens Deep Indigo e controles existentes. */
+.scanner-modal{max-height:90vh;max-height:90dvh;overscroll-behavior:contain}
+.scanner-photo-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.scanner-modal button{min-height:44px;white-space:normal}
+.scanner-modal #scannerManual{min-height:44px}
+.scanner-modal :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+@media(max-width:480px){.scanner-photo-actions button{width:100%}.scanner-modal .modal-actions{display:flex;flex-wrap:wrap;gap:8px}.scanner-modal .modal-actions button{flex:1 1 130px;min-width:0}}

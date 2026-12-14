@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "standard",
+    "project",
+    "adoption",
+    "stack",
+    "release",
+    "exceptions"
+  ],
+  "properties": {
+    "standard": {
+      "type": "object",
+      "required": [
+        "id",
+        "revision",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "const": "SUAN-MASTER"
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "source": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "identity",
+        "repository",
+        "officialBranch",
+        "officialUrl"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "identity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "officialBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "officialUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "adoption": {
+      "type": "object",
+      "required": [
+        "ENG",
+        "RELEASE"
+      ],
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "REQUIRED",
+              "ACTIVE",
+              "OPTIONAL",
+              "NOT_APPLICABLE",
+              "PENDING"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "required": [
+        "sourceOfTruth",
+        "commands"
+      ],
+      "properties": {
+        "sourceOfTruth": {
+          "const": "repository"
+        },
+        "commands": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": [
+        "publishAuthorized",
+        "requireVisualValidation",
+        "verifyPublishedVersion"
+      ],
+      "properties": {
+        "publishAuthorized": {
+          "type": "boolean"
+        },
+        "requireVisualValidation": {
+          "type": "boolean"
+        },
+        "verifyPublishedVersion": {
+          "type": "boolean"
+        }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "requirementId",
+          "reason",
+          "decision"
+        ],
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

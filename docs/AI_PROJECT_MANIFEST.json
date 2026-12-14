@@ -1,0 +1,129 @@
+{
+  "standard": {
+    "id": "SUAN-MASTER",
+    "revision": "1.4",
+    "source": "https://docs.google.com/document/d/1ORuJD300-dV3BC6F5AUB49o2wZ8Hid5aEcNZdcZCytU/edit"
+  },
+  "project": {
+    "id": "patrimonio-midia-igreja",
+    "type": "Aplicação web estática de inventário e compras com API externa",
+    "identity": "Patrimônio da Mídia — Deep Indigo, DM Sans/Manrope, logo.svg, temas existentes",
+    "repository": "https://github.com/SuanEden/patrimonio-midia-igreja",
+    "officialBranch": "main",
+    "officialUrl": "https://suaneden.github.io/patrimonio-midia-igreja/"
+  },
+  "adoption": {
+    "META/AUTH/AI-BOOT": {
+      "status": "REQUIRED",
+      "reason": "Inicialização e precedência da revisão vigente"
+    },
+    "ADOPT": {
+      "status": "REQUIRED",
+      "reason": "Manifesto e schema"
+    },
+    "ENG": {
+      "status": "REQUIRED",
+      "reason": "HTML/CSS/JS, testes e integridade"
+    },
+    "RELEASE": {
+      "status": "REQUIRED",
+      "reason": "Versão, evidência e publicação autorizada"
+    },
+    "UXUI": {
+      "status": "REQUIRED",
+      "reason": "Interface web existente e leitor compartilhado"
+    },
+    "TOKENS": {
+      "status": "REQUIRED",
+      "reason": "Deep Indigo claro/escuro, tokens existentes"
+    },
+    "accessibility": {
+      "status": "REQUIRED",
+      "reason": "Modal, teclado, foco e feedback"
+    },
+    "COMP": {
+      "status": "REQUIRED",
+      "reason": "Botões, campos, modal, estados e fallback"
+    },
+    "SEC": {
+      "status": "REQUIRED",
+      "reason": "API Apps Script e planilha existentes; preservar regras e fronteira de confiança"
+    },
+    "DATA": {
+      "status": "REQUIRED",
+      "reason": "Preservar persistência e validação de patrimônios"
+    },
+    "REF-009": {
+      "status": "ACTIVE",
+      "reason": "Sidebar existente, sem alteração neste incremento"
+    },
+    "REF-010": {
+      "status": "ACTIVE",
+      "reason": "Scroll de modal e viewport"
+    },
+    "REF-011": {
+      "status": "ACTIVE",
+      "reason": "Cores semânticas e contraste; sem rebranding"
+    },
+    "MOTION": {
+      "status": "OPTIONAL",
+      "reason": "Nenhuma animação nova no scanner; manter preferência reduced-motion."
+    },
+    "BRAND": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Identidade existente preservada; nenhuma mudança de marca autorizada."
+    },
+    "REF-012": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Sem naming ou novo logotipo."
+    },
+    "REF-001": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-002": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-003": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-004": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-005": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-006": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-007": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    },
+    "REF-008": {
+      "status": "OPTIONAL",
+      "reason": "Sem gatilho de mudança no leitor QR; não significa ausência no restante do sistema."
+    }
+  },
+  "stack": {
+    "sourceOfTruth": "repository",
+    "commands": {
+      "build": null,
+      "test": "node --test tests/qr-reader.test.cjs",
+      "typecheck": null,
+      "lint": "node --check script.js && node --check qr-reader.js && node --check ui-controls.js && node --check apps-script/Code.js",
+      "browser": null
+    }
+  },
+  "release": {
+    "publishAuthorized": false,
+    "requireVisualValidation": true,
+    "verifyPublishedVersion": true
+  },
+  "exceptions": []
+}
