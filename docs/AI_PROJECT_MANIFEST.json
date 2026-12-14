@@ -1,0 +1,135 @@
+{
+  "standard": {
+    "id": "SUAN-MASTER",
+    "revision": "1.4",
+    "source": "https://docs.google.com/document/d/1ORuJD300-dV3BC6F5AUB49o2wZ8Hid5aEcNZdcZCytU/edit"
+  },
+  "project": {
+    "id": "patrimonio-midia-igreja",
+    "type": "Aplicação web estática de inventário e compras com API externa",
+    "identity": "Patrimônio da Mídia — Deep Indigo, DM Sans/Manrope, logo.svg, temas existentes",
+    "repository": "https://github.com/SuanEden/patrimonio-midia-igreja",
+    "officialBranch": "main",
+    "officialUrl": "https://suaneden.github.io/patrimonio-midia-igreja/"
+  },
+  "adoption": {
+    "META/AUTH/AI-BOOT": {
+      "status": "REQUIRED",
+      "reason": "Inicialização e precedência da revisão vigente"
+    },
+    "ADOPT": {
+      "status": "REQUIRED",
+      "reason": "Manifesto e schema"
+    },
+    "ENG": {
+      "status": "REQUIRED",
+      "reason": "HTML/CSS/JS, testes e integridade"
+    },
+    "RELEASE": {
+      "status": "REQUIRED",
+      "reason": "Versão, evidência e publicação autorizada"
+    },
+    "UXUI": {
+      "status": "REQUIRED",
+      "reason": "Visão geral, inventário, compras, modais, menus e estados globais"
+    },
+    "TOKENS": {
+      "status": "REQUIRED",
+      "reason": "Deep Indigo claro/escuro, tokens existentes"
+    },
+    "accessibility": {
+      "status": "REQUIRED",
+      "reason": "Modal, teclado, foco e feedback"
+    },
+    "COMP": {
+      "status": "REQUIRED",
+      "reason": "Componentes canônicos de tema/modal/navegação e gráficos"
+    },
+    "SEC": {
+      "status": "REQUIRED",
+      "reason": "API com execução pelo proprietário e acesso anônimo: autorização real pendente; validação server-side adicionada"
+    },
+    "DATA": {
+      "status": "REQUIRED",
+      "reason": "Preservar persistência e validação de patrimônios"
+    },
+    "REF-009": {
+      "status": "ACTIVE",
+      "reason": "Navegação responsiva compartilhada"
+    },
+    "REF-010": {
+      "status": "ACTIVE",
+      "reason": "Scrollbar temática nativa e áreas de rolagem"
+    },
+    "REF-011": {
+      "status": "ACTIVE",
+      "reason": "Cores semânticas e contraste; sem rebranding"
+    },
+    "MOTION": {
+      "status": "ACTIVE",
+      "reason": "Microinterações, loading e tema; reduced-motion"
+    },
+    "BRAND": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Identidade existente preservada; nenhuma mudança de marca autorizada."
+    },
+    "REF-012": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Sem naming ou novo logotipo."
+    },
+    "REF-001": {
+      "status": "ACTIVE",
+      "reason": "Abertura compacta e bloqueio de dados não confirmados"
+    },
+    "REF-002": {
+      "status": "ACTIVE",
+      "reason": "Transição circular com fallback"
+    },
+    "REF-003": {
+      "status": "ACTIVE",
+      "reason": "Gráficos e detalhamento por chave estável"
+    },
+    "REF-004": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Não existe série cronológica nem timestamp de evento persistido; não inventar datas"
+    },
+    "REF-005": {
+      "status": "ACTIVE",
+      "reason": "Recorte e percentual com denominador explícito"
+    },
+    "REF-006": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Órbita não é necessária à identidade atual; sem efeito decorativo contínuo"
+    },
+    "REF-007": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Não existe fluxo de datas civis ou períodos no domínio atual"
+    },
+    "REF-008": {
+      "status": "ACTIVE",
+      "reason": "Ordem e largura persistidas; drag e alternativas por botão"
+    }
+  },
+  "stack": {
+    "sourceOfTruth": "repository",
+    "commands": {
+      "build": null,
+      "test": "node --test tests/*.test.cjs",
+      "typecheck": null,
+      "lint": "node --check script.js && node --check suan-core.js && node --check qr-reader.js && node --check ui-controls.js && node --check apps-script/Code.js",
+      "browser": "node tests/browser-smoke.cjs"
+    }
+  },
+  "release": {
+    "publishAuthorized": true,
+    "requireVisualValidation": true,
+    "verifyPublishedVersion": true
+  },
+  "exceptions": [
+    {
+      "requirementId": "SEC-001",
+      "reason": "Acesso anônimo atual exige decisão e migração de autorização real; bloqueia release, não constitui dispensa.",
+      "decision": "Não inserir segredo no cliente nem trocar permissões de produção sem plano e autorização específica; preparar validação e documentação."
+    }
+  ]
+}

@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'script.js'
+      - 'qr-reader.js'
+      - 'suan-core.js'
+      - 'suan-system.css'
+      - 'tests/**'
+      - 'docs/AI_PROJECT_MANIFEST*.json'
       - 'ui-controls.js'
       - 'index.html'
       - 'style.css'
@@ -13,6 +18,11 @@ on:
   pull_request:
     paths:
       - 'script.js'
+      - 'qr-reader.js'
+      - 'suan-core.js'
+      - 'suan-system.css'
+      - 'tests/**'
+      - 'docs/AI_PROJECT_MANIFEST*.json'
       - 'ui-controls.js'
       - 'index.html'
       - 'style.css'
@@ -35,6 +45,26 @@ jobs:
       - name: Validate frontend JavaScript
         run: |
           node --check script.js
+          node --check qr-reader.js
+          node --check suan-core.js
+          node --test tests/*.test.cjs
           node --check ui-controls.js
       - name: Validate Apps Script JavaScript
         run: node --check apps-script/Code.js
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Browser smoke with isolated synthetic API
+        run: node tests/browser-smoke.cjs
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: browser-evidence/
+          if-no-files-found: ignore

@@ -1,0 +1,78 @@
+// Browser smoke tests, using Chrome DevTools Protocol and synthetic data only.
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),http=require("node:http"),assert=require("node:assert/strict");
+const {spawn,execFileSync}=require("node:child_process");
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const root=process.cwd(),profile=fs.mkdtempSync(path.join(os.tmpdir(),"midia-ci-"));
+const mock={assets:[{id:"a1",name:"Câmera fictícia",category:"Vídeo e câmeras",quantity:1,patrimony:"MID-0001",condition:"Bom"},{id:"a2",name:"Cabo fictício",category:"Cabos e conexões",quantity:3,condition:"Regular"}],purchases:[{id:"folder-1",name:"Áudio",quantity:1,value:0,priority:"Média",status:"Pendente"},{id:"p1",name:"Microfone fictício",parentId:"folder-1",quantity:3,value:0.1,priority:"Alta",status:"Pendente"},{id:"p2",name:"Suporte fictício",quantity:2,value:10.15,status:"Comprado",priority:"Baixa"}]};
+let origin,cloudRequests=0,unexpectedWrites=0;
+const server=http.createServer(async(req,res)=>{
+  const url=new URL(req.url,origin);
+  if(url.pathname==="/mock-api"){
+    if(req.method!=="GET"){unexpectedWrites++;res.writeHead(400);res.end();return;}
+    cloudRequests++;await wait(1200);
+    const cb=url.searchParams.get("callback");res.setHeader("content-type","application/javascript");res.end(cb+"("+JSON.stringify({ok:true,state:mock})+");");return;
+  }
+  const file=path.join(root,url.pathname==="/"?"index.html":url.pathname.slice(1));
+  if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
+  let data=fs.readFileSync(file);
+  if(file.endsWith("script.js"))data=String(data).replace(/const API_URL = "[^"]+";/,'const API_URL = "'+origin+'/mock-api";');
+  if(file.endsWith("index.html"))data=String(data).replace(/<script src="https:[^"]+" defer><\/script>/g,"").replace(/<link [^>]*href="https:\/\/fonts\.[^"]+"[^>]*>/g,"");
+  const mime={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml"};res.setHeader("content-type",mime[path.extname(file)]||"application/octet-stream");res.end(data);
+});
+let chrome,ws;
+(async()=>{
+  await new Promise(r=>server.listen(0,"127.0.0.1",r));origin="http://127.0.0.1:"+server.address().port;
+  let bin=process.env.CHROME_BIN;
+  if(!bin)for(const name of ["google-chrome","chromium","chromium-browser"]){try{bin=execFileSync("which",[name],{encoding:"utf8"}).trim();break;}catch(_){}}
+  assert.ok(bin,"Chrome/Chromium necessário.");
+  const debugPort=await new Promise(resolve=>{const p=http.createServer();p.listen(0,"127.0.0.1",()=>{const port=p.address().port;p.close(()=>resolve(port));});});
+  let chromeLog="",exitCode=null;
+  chrome=spawn(bin,["--headless","--no-sandbox","--disable-dev-shm-usage","--disable-gpu","--no-zygote","--disable-background-networking","--no-first-run","--remote-debugging-address=127.0.0.1","--remote-debugging-port="+debugPort,"--user-data-dir="+profile,"about:blank"],{stdio:["ignore","ignore","pipe"]});
+  chrome.stderr.on("data",b=>{chromeLog=(chromeLog+b).slice(-10000);});chrome.on("exit",code=>{exitCode=code;});chrome.on("error",e=>{chromeLog+=e.message;});
+  let page=null;
+  for(let i=0;i<200&&!page;i++){try{const targets=await (await fetch("http://127.0.0.1:"+debugPort+"/json/list",{signal:AbortSignal.timeout(1000)})).json();page=targets.find(x=>x.type==="page");}catch(_){}if(!page){if(exitCode!==null)break;await wait(100);}}
+  if(!page)throw Error("Chromium não inicializou ("+bin+", exit="+exitCode+"): "+chromeLog);
+  ws=new WebSocket(page.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+  const pending=new Map(),errors=[];let id=0;
+  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}if(m.method==="Runtime.exceptionThrown")errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);};
+  const cmd=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});
+  const evaluate=async expression=>{const r=await cmd("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+  async function until(expr,ms=15000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(expr))return;await wait(80);}throw Error("Timeout: "+expr);}
+  const click=selector=>evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");if(typeof el.click==='function')el.click();else el.dispatchEvent(new MouseEvent('click',{bubbles:true}));})()");
+  await cmd("Page.enable");await cmd("Runtime.enable");await cmd("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  await cmd("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{throw Error('synthetic permission denied')}}})"});
+  await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await cmd("Page.navigate",{url:origin+"/"});
+  await until("!!document.querySelector('#bootOverlay')");assert.equal(await evaluate("document.querySelector('.app-shell').inert"),true);
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('#bootOverlay')).backgroundColor"),"rgba(0, 0, 0, 0)");
+  assert.equal(await evaluate("document.querySelector('#statTypes').textContent"),"0");
+  await until("document.querySelector('#bootOverlay').hidden");assert.equal(await evaluate("document.querySelector('#statUnits').textContent"),"4");assert.equal(await evaluate("document.querySelector('.app-shell').inert"),false);
+  await click('[data-chart-id="budget"][data-chart-key="folder-1"]');assert.equal(await evaluate("document.querySelector('#chartDetailRows').textContent.includes('Microfone fictício')&&!document.querySelector('#chartDetailRows').textContent.includes('Suporte fictício')"),true);
+  assert.equal(await evaluate("document.querySelector('.app-shell').inert"),true);
+  await cmd("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});await cmd("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});await until("document.querySelector('#chartDetailModal').classList.contains('hidden')");
+  await click('[data-chart-move="1"][data-chart-target="budget"]');assert.notEqual(await evaluate("document.querySelector('[data-chart-card]').dataset.chartCard"),"budget");
+  await click('[data-chart-width="budget"]');assert.equal(await evaluate("document.querySelector('[data-chart-card=budget]').classList.contains('media-chart-wide')"),true);
+  await click('#themeToggle');assert.equal(await evaluate("document.documentElement.dataset.theme"),"dark");
+  await click('.nav [data-view="inventory"]');assert.equal(await evaluate("document.querySelector('#view-inventory').classList.contains('active')"),true);
+  await click('#addAssetButton');await click('#scanAssetPatrimony');await until("!document.querySelector('#scannerModal').classList.contains('hidden')");
+  await evaluate("document.querySelector('#scannerManual').value='MID-0100'");await click('#scannerSubmit');
+  assert.equal(await evaluate("document.querySelector('#assetPatrimony').value"),"MID-0100");assert.equal(await evaluate("document.querySelector('#scannerModal').classList.contains('hidden')&&!document.querySelector('#assetModal').classList.contains('hidden')"),true);
+  await click('[data-close="assetModal"]');assert.equal(await evaluate("document.querySelector('.app-shell').inert"),false);
+  const dimensions=[320,375,430,768,1024,1440];fs.mkdirSync("browser-evidence",{recursive:true});
+  for(const width of dimensions){
+    await cmd("Emulation.setDeviceMetricsOverride",{width,height:width<500?760:900,deviceScaleFactor:1,mobile:false});
+    for(const name of ["overview","inventory","purchases"]){
+      await click((width<=760?".mobile-nav":".nav")+' [data-view="'+name+'"]');await wait(100);
+      const size=await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})");
+      if(size.scroll>size.width+2){const offenders=await evaluate("Array.from(document.querySelectorAll('body *')).filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>document.documentElement.clientWidth+2).slice(0,16).map(e=>({tag:e.tagName,id:e.id,className:String(e.className),right:Math.round(e.getBoundingClientRect().right)}))");throw Error(name+" overflow at "+width+": "+JSON.stringify({size,offenders}));}
+      if([375,1440].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/"+name+"-"+width+"-dark.png",Buffer.from(shot.data,"base64"));}
+    }
+  }
+  await click('#themeToggle');assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
+  await cmd("Page.reload",{ignoreCache:true});await until("document.querySelector('#bootOverlay')?.hidden");
+  assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
+  assert.equal(await evaluate("JSON.parse(localStorage.getItem('midia-charts-v1')).charts.budget.wide"),true);
+  assert.equal(unexpectedWrites,0,"Nenhum teste pode gravar dados.");
+  assert.ok(cloudRequests>=2);assert.deepEqual(errors,[],"Erros de execução JavaScript");
+  console.log("PASS: bootstrap, dados sintéticos, gráficos/recorte/layout, tema, QR manual/modal, 18 verificações de reflow, persistência, sem gravações.");
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{try{ws?.close();chrome?.kill("SIGKILL");server.close();await wait(200);fs.rmSync(profile,{recursive:true,force:true});}catch(_){}});

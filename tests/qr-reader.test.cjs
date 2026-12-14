@@ -1,0 +1,11 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {parsePatrimony,selectQr}=require('../qr-reader.js');
+const base='https://suaneden.github.io/patrimonio-midia-igreja/';
+const parse=raw=>parsePatrimony(raw,base);
+const cases=[['MID-0001','MID-0001'],['mid-0100','MID-0100'],[' 7 ','MID-0007'],[base+'?patrimonio=MID-0042','MID-0042'],[base+'index.html?patrimonio=9','MID-0009'],[base.slice(0,-1)+'?patrimonio=10','MID-0010'],['MID-0000',''],['MID-0101',''],['https://example.com/?patrimonio=MID-0001',''],[base+'?patrimonio=1&patrimonio=2',''],[base+'other?patrimonio=1',''],['<script>','']];
+for(const [input,expected] of cases)test('normalização: '+input,()=>assert.equal(parse(input),expected));
+test('detector nativo ignora QR alheio e usa etiqueta válida',()=>assert.equal(selectQr(['not-valid','MID-0001'],()=>{throw Error('fallback desnecessário')},parse),'MID-0001'));
+test('fallback após QR nativo incompatível',()=>assert.equal(selectQr(['not-valid'],()=> 'MID-0002',parse),'MID-0002'));
+test('sem leitura',()=>assert.equal(selectQr([],()=>'',parse),''));
+test('QR alheio mantém feedback',()=>assert.equal(selectQr(['not-valid'],()=>'',parse),'not-valid'));

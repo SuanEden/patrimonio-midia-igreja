@@ -28,3 +28,6 @@ O workflow `.github/workflows/apps-script.yml` publica o código do Apps Script 
 Os estados de conservação não informados são marcados como **Não informado**. O estabilizador permanece marcado como **Danificado**, conforme a descrição recebida.
 
 Use **Exportar backup** para guardar uma cópia local dos dados. A importação substitui os dados do navegador e deve ser feita somente quando necessário.
+
+## SUAN 2.0
+Manifesto: docs/AI_PROJECT_MANIFEST.json; componentes e identidade: docs/DESIGN_SYSTEM.md; segurança: docs/SECURITY.md; testes: docs/TESTING.md. Versão candidata 1.12.0. Comandos: `node --test tests/*.test.cjs`. O acesso anônimo atual da API é um risco de autorização ainda não resolvido; não usar dados reais em testes.

@@ -1,0 +1,60 @@
+/* SUAN-MASTER 1.4 — camada comum Deep Indigo. Sem copiar outra marca. */
+:root{--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--control-height:44px;--radius-control:12px;--radius-card:16px;--radius-dialog:20px;--on-accent:#fff;--focus-ring:var(--primary);--scroll-track:var(--bg);--scroll-thumb:#777a9a;--scroll-hover:var(--text);--scroll-active:var(--primary);--chart-1:#685ac9;--chart-2:#21866c;--chart-3:#3976ad;--chart-4:#a96b20;--chart-5:#b7445c;--chart-6:#258a83;--chart-7:#8b58ad;--chart-8:#64758b;scrollbar-color:var(--scroll-thumb) var(--scroll-track);scrollbar-width:thin;background:var(--bg)}
+html[data-theme="dark"]{--on-accent:#16172f;--scroll-thumb:#8586a8;--chart-1:#a99aff;--chart-2:#61cba5;--chart-3:#8ab9ed;--chart-4:#e6b96e;--chart-5:#f08b9e;--chart-6:#6dd2c9;--chart-7:#c6a0ef;--chart-8:#aab9cf}
+*{scrollbar-color:var(--scroll-thumb) var(--scroll-track);scrollbar-width:thin}
+@supports not (scrollbar-color:auto){::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:var(--scroll-track)}::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border:2px solid var(--scroll-track);border-radius:12px}::-webkit-scrollbar-thumb:hover{background:var(--scroll-hover)}::-webkit-scrollbar-thumb:active{background:var(--scroll-active)}}
+@media(forced-colors:active){:root,*{scrollbar-color:auto;scrollbar-width:auto}button:focus-visible,a:focus-visible{outline:2px solid Highlight}}
+.sidebar{height:100vh;height:100dvh;overscroll-behavior-y:contain}
+.nav-link{min-height:var(--control-height);display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;white-space:normal}
+.nav-icon{width:20px;justify-self:center}.nav-count{margin-left:0}
+.nav-link[aria-current="page"]{font-weight:800}
+.primary-button,.secondary-button,.share-button,.theme-button,.presentation-button,.share-action-button,.purchase-view-switch button,.page-heading-actions .primary-button,.page-heading-actions .secondary-button,.utility-action,.save-state{min-height:var(--control-height);display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);text-align:center;line-height:1.3;white-space:normal;max-width:100%}
+.primary-button,html[data-theme="dark"] .primary-button{background:var(--primary);color:var(--on-accent);border-radius:var(--radius-control)}
+.secondary-button{border-radius:var(--radius-control)}
+button:disabled{opacity:.58;cursor:not-allowed;transform:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+.sidebar button:focus-visible{outline-color:var(--chart-1)}
+.save-state{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius-control);padding:6px 10px;font-size:12px}
+.stat-card,.panel,.table-panel,.purchase-total,.purchase-metric{border-radius:var(--radius-card)}
+.stat-card strong,.purchase-total strong,.purchase-metric strong,.chart-select strong,.chart-detail-table td:last-child{font-variant-numeric:tabular-nums}
+.modal-backdrop{overflow:hidden;padding:var(--space-4);align-items:center}
+.modal{min-width:0;min-height:0;max-height:min(90vh,850px);max-height:min(90dvh,850px);overscroll-behavior:contain;border-radius:var(--radius-dialog);overflow:auto}
+.modal-heading,.modal-actions{gap:var(--space-3)}
+.modal-actions{display:flex;flex-wrap:wrap;justify-content:flex-end}.modal-actions button{max-width:100%}
+.close-modal{min-width:44px;min-height:44px}
+.table-scroll,.inline-folder-table-scroll{max-width:100%;min-width:0;overscroll-behavior-x:contain}
+.page-heading,.section-title,.toolbar,.top-actions,.page-heading-actions,.media-chart-tools{min-width:0;flex-wrap:wrap}
+.toolbar input,.toolbar select,.modal input:not([type=hidden]):not([type=file]),.modal select{min-height:var(--control-height)}
+.media-chart-board{background-image:none;padding:0;align-items:start}
+.media-chart-tools{flex-wrap:wrap}.media-chart-tools .icon-button{min-width:44px;min-height:44px}.media-chart-tools select{min-height:44px}
+.suan-chart-bars,.suan-chart-legend{display:grid;gap:8px;width:100%;min-width:0}
+.chart-select{border:1px solid transparent;border-radius:var(--radius-control);color:var(--text);background:transparent;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;padding:8px;gap:8px;min-height:44px;max-width:100%;overflow-wrap:anywhere}
+.chart-select:hover,.chart-select:focus-visible{background:var(--primary-soft);border-color:var(--border-strong)}
+.suan-chart-legend .chart-select{grid-template-columns:12px minmax(0,1fr) auto}
+.suan-chart-legend i{width:10px;height:10px;border-radius:50%}
+.suan-bar-track{grid-column:1/-1;height:12px;background:var(--surface-3);border-radius:8px;overflow:hidden}
+.suan-bar-track>span{display:block;height:100%;border-radius:inherit}
+.suan-chart-circle{position:relative;width:min(100%,230px);aspect-ratio:1;margin:auto;display:grid;place-items:center}
+.suan-chart-circle svg{width:100%;height:auto;overflow:visible}.suan-chart-circle g{cursor:pointer}
+.suan-chart-circle g:focus-visible{outline:none;filter:drop-shadow(0 0 2px var(--text))}
+.suan-chart-center{position:absolute;inset:28%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;pointer-events:none;overflow-wrap:anywhere;font-size:12px}
+.suan-chart-center strong{font-size:clamp(12px,2vw,17px);font-variant-numeric:tabular-nums}.suan-chart-center small{color:var(--text)}
+.chart-detail-modal{width:min(760px,100%)}.chart-detail-table{width:100%;border-collapse:collapse}.chart-detail-table th,.chart-detail-table td{padding:12px 8px;text-align:left;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.chart-detail-table th:last-child,.chart-detail-table td:last-child{text-align:right}
+.chart-drag{cursor:grab}.chart-drag:active{cursor:grabbing}
+.suan-boot{position:fixed;inset:0;display:grid;place-items:center;z-index:2000;background:transparent;padding:16px;pointer-events:auto}
+.suan-boot-card{width:min(320px,100%);background:var(--surface);color:var(--text);border:1px solid var(--border-strong);box-shadow:var(--shadow-lg);border-radius:var(--radius-dialog);padding:24px;display:grid;justify-items:center;gap:12px;text-align:center}
+.suan-boot-card p{margin:0;color:var(--text)}.suan-boot-card button{width:100%}
+.suan-lamp{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--primary-soft)}
+.suan-lamp span{width:14px;height:20px;border-radius:70% 50% 60% 50%;background:var(--primary);transform:rotate(12deg);animation:suan-glow 1.2s ease-in-out infinite alternate}
+@keyframes suan-glow{from{opacity:.55;box-shadow:0 0 0 0 transparent}to{opacity:1;box-shadow:0 0 16px 3px var(--primary-soft)}}
+html[data-boot] .view{visibility:hidden}html[data-boot] .view.active{visibility:visible}html[data-boot] .view.active>:not(.page-heading):not(.welcome-panel){visibility:hidden}html[data-boot] .nav-count{visibility:hidden}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}::view-transition-new(root){z-index:1}
+@media(max-width:760px){.modal-backdrop{align-items:end;padding:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}.modal{max-height:92vh;max-height:92dvh;width:100%;padding:16px}.modal-actions button{flex:1 1 140px}.media-chart-board{grid-template-columns:minmax(0,1fr)}.media-chart-card{padding:14px}.mobile-nav button{min-height:48px}.toolbar select{max-width:100%}.main{min-width:0}.suan-chart-center strong{font-size:14px}.chart-select strong{white-space:normal}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important}.suan-lamp span{animation:none!important}::view-transition-group(root){animation:none!important}}
+
+.suan-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:760px){.topbar .top-actions button{min-height:44px}.media-chart-tools{max-width:100%}}
+
+/* O viewport de 320px pode perder largura útil para a scrollbar clássica. */
+html{min-width:0}
+@media(max-width:380px){.media-chart-card,.panel,.stat-card,.purchase-metric,.purchase-total,.main,.topbar{min-width:0}.media-chart-tools select{min-width:0;max-width:100%}.page-heading-actions{width:100%;min-width:0}.page-heading-actions button{max-width:100%}.chart-select strong{overflow-wrap:anywhere}}

@@ -1,40 +1,11 @@
 (() => {
   "use strict";
   const STORAGE_KEY = "midia-patrimonio-v1";
-  const THEME_KEY = "midia-patrimonio-theme";
+  const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.11.0";
+  const APP_VERSION = "1.12.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
-  const initialAssets = [
-    ["HDMI","Cabos e conexões",6],
-    ["Cabo A pra B","Cabos e conexões",2],
-    ["Cabo fonte PTZ","Cabos e conexões",1],
-    ["Gabinete","Computadores e periféricos",1],
-    ["Monitor","Computadores e periféricos",1],
-    ["Mouse","Computadores e periféricos",3],
-    ["Mousepad","Computadores e periféricos",2],
-    ["Teclado","Computadores e periféricos",1],
-    ["TV","Vídeo e câmeras",3],
-    ["Controle de TV","Vídeo e câmeras",2],
-    ["Controle de câmera PTZ","Vídeo e câmeras",1],
-    ["Estabilizador","Energia",1],
-    ["Webcam Spedal","Vídeo e câmeras",1],
-    ["Câmera PTZ","Vídeo e câmeras",1],
-    ["Cabo de rede","Cabos e conexões",2],
-    ["Splitter HDMI 1x4","Vídeo e câmeras",1],
-    ["Cabo fonte do splitter","Cabos e conexões",1],
-    ["Cabo VGA","Cabos e conexões",1],
-    ["Organizador","Acessórios",1],
-    ["Mesinha dos obreiros","Mobiliário",1],
-    ["Mesa","Mobiliário",1]
-  ].map((item,index) => ({
-    id: "a" + (index + 1),
-    name: item[0], category: item[1], quantity: item[2],
-    patrimony: "", url: "", condition: item[0] === "Estabilizador" ? "Danificado" : "Não informado",
-    notes: item[0] === "Estabilizador" ? "Informado como quebrado na relação inicial." : ""
-  }));
-
   let state = loadState();
   let inventoryView = "kanban";
   try { if (localStorage.getItem("midia-inventory-view") === "table") inventoryView = "table"; } catch (_) {}
@@ -61,9 +32,15 @@
         if (parsed && Array.isArray(parsed.assets) && Array.isArray(parsed.purchases)) return parsed;
       }
     } catch (error) { console.warn("Não foi possível ler os dados locais.", error); }
-    return {assets: initialAssets, purchases: []};
+    return {assets: [], purchases: []};
   }
   let syncTimer;
+  let bootComplete=false,verifiedOffline=false;
+  function bootStatus(message,error=false){$("bootMessage").textContent=message;$("bootRetry").hidden=!error;$("bootBackup").hidden=!error||!(state.assets.length||state.purchases.length);$("bootOffline").hidden=!error||!verifiedOffline;$("bootLoader").hidden=error;}
+  function endBoot(){if(bootComplete)return;bootComplete=true;$("bootOverlay").hidden=true;document.documentElement.removeAttribute("data-boot");document.querySelector(".app-shell").inert=false;}
+  $("bootRetry").addEventListener("click",()=>{bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
+  $("bootBackup").addEventListener("click",()=>$("backupButton").click());
+  $("bootOffline").addEventListener("click",()=>{if(!verifiedOffline)return;render();endBoot();syncIndicator();});
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
   function refreshSystem(){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}if(syncRunning){showToast("Aguarde o envio atual; as demais alterações ficam na fila.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));persistJournal().then(()=>location.replace(url.href)).catch(markSyncFault);}
@@ -80,9 +57,9 @@
     syncPersist=syncPersist.catch(()=>{}).then(async()=>{const db=await syncDb();await new Promise((resolve,reject)=>{const t=db.transaction("data","readwrite");t.objectStore("data").put(snapshot,"journal");t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error("Armazenamento cancelado"));});});
     return syncPersist;
   }
-  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";}
+  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;}
   function queueRetry(){clearTimeout(syncTimer);if(syncAttempts<5)syncTimer=setTimeout(syncToCloud,Math.min(60000,2000*Math.pow(2,syncAttempts)));}
-  function markSyncFault(error){syncFault=String(error?.message||error);syncAttempts++;syncIndicator();showToast("Falha na sincronização. Dados preservados localmente: "+syncFault);queueRetry();}
+  function markSyncFault(error){syncFault=String(error?.message||error);syncAttempts++;syncIndicator();showToast("Falha na sincronização. Não feche a página se o armazenamento falhou: "+syncFault);queueRetry();}
   function diffRows(before,after){
     const changes=[];
     for(const kind of ["assets","purchases"]){
@@ -105,7 +82,7 @@
     if(!syncInitialized||syncRunning||!syncQueue.length)return;
     syncRunning=true;syncIndicator();
     try{
-      await syncPersist;
+      await persistJournal();
       while(syncQueue.length){
         const op=syncQueue[0];
         let result;
@@ -134,7 +111,7 @@
     }catch(e){markSyncFault(e);}finally{syncRunning=false;syncIndicator();}
   }
   async function initializeJournal(){
-    try{const saved=await dbRead();if(saved?.queue?.length&&saved.local&&saved.base){syncQueue=saved.queue;state=saved.local;syncBase=saved.base;cloudReady=true;}else syncBase=clone(state);syncInitialized=true;syncIndicator();return true;}
+    try{const saved=await dbRead();if(saved?.local&&saved.base){C.validateBackup(saved.local);C.validateBackup(saved.base);verifiedOffline=true;syncQueue=Array.isArray(saved.queue)?saved.queue:[];state=saved.local;syncBase=saved.base;cloudReady=!!syncQueue.length;}else syncBase=clone(state);syncInitialized=true;syncIndicator();return true;}
     catch(e){syncFault="Armazenamento local indisponível: "+e.message;syncIndicator();showToast(syncFault);return false;}
   }
   let cloudLoadPromise=null, cloudError="", cloudRetryTimer=null, cloudRetryCount=0;
@@ -169,15 +146,15 @@
         if(!response?.ok)throw new Error(response?.error||"Resposta inválida do servidor.");
         if(!Array.isArray(response.state?.assets)||!Array.isArray(response.state?.purchases))throw new Error("Formato de dados inválido.");
         if(unsynced)throw new Error("Alterações locais pendentes; não foi possível substituir os dados.");
-        state={assets:response.state.assets,purchases:response.state.purchases};syncBase=clone(state);await persistJournal();
+        state=C.validateBackup(response.state);syncBase=clone(state);await persistJournal();
         cloudReady=true;cloudError="";cloudRetryCount=0;
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
-        restoreRefreshFolder();render();
+        restoreRefreshFolder();render();endBoot();
         if($("scannerModal").classList.contains("hidden"))openPatrimonyFromUrl();
         document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
         return true;
       }catch(error){
-        cloudReady=false;cloudError=String(error.message||error);
+        cloudReady=false;cloudError=String(error.message||error);if(!bootComplete)bootStatus("Não foi possível confirmar a base central. Tente novamente ou exporte a cópia local disponível.",true);
         document.querySelector(".save-state").textContent="Falha na conexão · clique para reconectar";
         document.querySelector(".save-state").title=cloudError;
         if(!unsynced&&cloudRetryCount<3){cloudRetryCount++;cloudRetryTimer=setTimeout(loadFromCloud,Math.min(15000,2000*cloudRetryCount));}
@@ -187,6 +164,8 @@
     return cloudLoadPromise;
   }
   document.querySelector(".save-state").addEventListener("click",()=>{syncAttempts=0;syncFault="";if(syncQueue.length)syncToCloud();else{cloudRetryCount=0;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});}});
+  window.addEventListener("suan-preference-error",()=>showToast("Não foi possível persistir a preferência neste dispositivo."));
+  window.addEventListener("offline",()=>{document.querySelector(".save-state").textContent="Offline · alterações aguardam conexão";});
   window.addEventListener("online",()=>{syncAttempts=0;cloudRetryCount=0;if(syncQueue.length)syncToCloud();else loadFromCloud();});
   function showToast(message) {
     const toast = $("toast");
@@ -199,7 +178,7 @@
   function isPurchaseFolder(p){return String(p.id||"").startsWith("folder-");}
   function purchaseProducts(){return state.purchases.filter(p=>!isPurchaseFolder(p));}
   function folderProducts(p){return purchaseProducts().filter(x=>x.parentId===p.id);}
-  function folderTotal(p){return folderProducts(p).reduce((sum,x)=>sum+Number(x.quantity)*Number(x.value),0);}
+  function folderTotal(p){return C.sumCents(folderProducts(p))/100;}
   function folderDone(p){const items=folderProducts(p);return items.length>0&&items.every(x=>x.status==="Comprado");}
   function parentOf(list, item) {
     return list.find(x => x.id === item.parentId && x.id !== item.id && !x.parentId);
@@ -250,8 +229,8 @@
     if(!inlineExpandedFolders.has(folderExpansionKey(kind,item.id)))return "";
     const purchase=kind==="purchase";
     const heading=purchase?["Produto","Qtd.","Unitário","Total","Situação","Link","Editar"]:["Equipamento","Qtd.","Patrimônio","Conservação","Link","Editar"];
-    const rows=children.map(x=>'<tr><td>'+(purchase?'':selectionBox(x))+'<strong>'+escapeHTML(x.name)+'</strong>'+(purchase?'<small>'+escapeHTML(x.priority||"Média")+'</small>':'')+'</td><td>'+Number(x.quantity)+'</td>'+(purchase?'<td>'+money(x.value)+'</td><td>'+money(Number(x.quantity)*Number(x.value))+'</td><td>'+escapeHTML(x.status||"Pendente")+'</td>':'<td>'+escapeHTML(x.patrimony||"—")+'</td><td>'+escapeHTML(x.condition||"Não informado")+'</td>')+'<td>'+(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':'—')+'</td><td><button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button></td></tr>').join("");
-    return '<div class="inline-folder-detail"><div class="inline-folder-table-scroll"><table class="inline-folder-table"><thead><tr>'+heading.map(t=>'<th scope="col">'+t+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(!children.length?'<p>Nenhum subitem cadastrado.</p>':'')+'<div class="inline-folder-footer">'+(purchase?'<strong>Total: '+money(children.reduce((n,x)=>n+Number(x.quantity)*Number(x.value),0))+'</strong>':'')+'<button type="button" class="secondary-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'">Abrir pasta completa ↗</button></div></div>';
+    const rows=children.map(x=>'<tr><td>'+(purchase?'':selectionBox(x))+'<strong>'+escapeHTML(x.name)+'</strong>'+(purchase?'<small>'+escapeHTML(x.priority||"Média")+'</small>':'')+'</td><td>'+Number(x.quantity)+'</td>'+(purchase?'<td>'+money(x.value)+'</td><td>'+money(C.totalCents(x)/100)+'</td><td>'+escapeHTML(x.status||"Pendente")+'</td>':'<td>'+escapeHTML(x.patrimony||"—")+'</td><td>'+escapeHTML(x.condition||"Não informado")+'</td>')+'<td>'+(safeUrl(x.url)?'<a href="'+escapeHTML(safeUrl(x.url))+'" target="_blank" rel="noopener noreferrer" class="folder-item-link">Abrir ↗</a>':'—')+'</td><td><button type="button" class="icon-button" data-subitem-kind="'+kind+'" data-subitem-id="'+escapeHTML(x.id)+'" aria-label="Editar '+escapeHTML(x.name)+'">✎</button></td></tr>').join("");
+    return '<div class="inline-folder-detail"><div class="inline-folder-table-scroll"><table class="inline-folder-table"><thead><tr>'+heading.map(t=>'<th scope="col">'+t+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+(!children.length?'<p>Nenhum subitem cadastrado.</p>':'')+'<div class="inline-folder-footer">'+(purchase?'<strong>Total: '+money(children.reduce((n,x)=>n+C.totalCents(x)/100,0))+'</strong>':'')+'<button type="button" class="secondary-button" data-open-folder="'+escapeHTML(item.id)+'" data-folder-kind="'+kind+'">Abrir pasta completa ↗</button></div></div>';
   }
   function childrenPanel(list,item,kind){
     const children=list.filter(x=>parentOf(list,x)?.id===item.id);
@@ -268,7 +247,7 @@
     previousFolderView[kind]=kind==="asset"?inventoryView:purchaseView;
     activeFolder[kind]=id;clearFolderFilters(kind);
     if(kind==="asset"){inventoryView="table";renderInventory();}else{purchaseView="table";renderPurchases();}
-    window.scrollTo({top:0,behavior:"smooth"});
+    window.scrollTo({top:0,behavior:window.SuanUI.reduced()?"auto":"smooth"});
   }
   function backFolder(kind){
     activeFolder[kind]="";clearFolderFilters(kind);
@@ -283,7 +262,7 @@
     if(!folder)return;
     const list=(kind==="asset"?state.assets:state.purchases).filter(x=>x.parentId===folder.id);
     $(kind+"FolderName").textContent=folder.name;
-    $(kind+"FolderInfo").textContent=list.length+" "+(kind==="asset"?"equipamentos":"produtos")+(kind==="purchase"?" · "+money(list.reduce((n,x)=>n+Number(x.quantity)*Number(x.value),0)):"");
+    $(kind+"FolderInfo").textContent=list.length+" "+(kind==="asset"?"equipamentos":"produtos")+(kind==="purchase"?" · "+money(C.sumCents(list)/100):"");
   }
   document.addEventListener("click",e=>{
     const expand=e.target.closest("[data-expand-folder]");
@@ -310,7 +289,7 @@
     const name=prompt("Nome da nova pasta de compras:");
     if(!name||!name.trim())return;
     state.purchases.push({id:"folder-"+uid(),name:name.trim().slice(0,90),priority:"Média",quantity:1,value:0,status:"Pendente",url:"",notes:"Pasta de organização; não representa uma compra.",parentId:""});
-    saveState();render();showToast("Pasta criada.");
+    saveState();render();showToast("Pasta enfileirada para sincronização.");
   });
   document.addEventListener("click",e=>{
     const button=e.target.closest("[data-remove-child]");
@@ -322,7 +301,7 @@
     if(!item||!parentOf(list,item)||!confirm('Excluir o subitem "'+item.name+'"?'))return;
     const remaining=list.filter(x=>x.id!==item.id);
     if(kind==="asset")state.assets=remaining;else state.purchases=remaining;
-    saveState();render();showToast("Subitem excluído.");
+    saveState();render();showToast("Exclusão enfileirada para sincronização.");
   });
   document.addEventListener("click",e=>{
     const button=e.target.closest("[data-subitem-id]");
@@ -357,6 +336,7 @@
     window.scrollTo({top:0,behavior:"smooth"});
     if (document.body.classList.contains("presentation-mode")) exitPresentation();
   }
+  document.addEventListener("click",e=>{const button=e.target.closest("[data-view],[data-go]");if(!button)return;e.preventDefault();setView(button.dataset.view||button.dataset.go);document.querySelector(".view.active h1")?.focus({preventScroll:true});});
   function conditionClass(condition) {
     return {"Bom":"condition-good","Regular":"condition-regular","Danificado":"condition-damaged","Em manutenção":"condition-maintenance"}[condition] || "condition-unknown";
   }
@@ -544,7 +524,7 @@
       (!priority || p.priority === priority) && (!status || p.status === status)
     ).sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority]));
     $("purchasesBody").innerHTML = (folder?rows:expandedFolderRows(state.purchases,visibleRoots(rows,state.purchases),rows,"purchase")).map(p => {
-      const total = Number(p.quantity) * Number(p.value);
+      const total = C.totalCents(p)/100;
       if(isPurchaseFolder(p)){
         const items=folderProducts(p),done=items.filter(x=>x.status==="Comprado").length;
         return `<tr data-purchase-row="${escapeHTML(p.id)}" class="purchase-folder-row ${inlineExpandedFolders.has(folderExpansionKey("purchase",p.id))?"folder-is-expanded":""}"><td class="purchase-priority-cell" aria-label="Pasta organizacional">▰</td><td class="purchase-item-cell"><div class="purchase-item-fields"><input class="inline-field name-field" data-purchase-field="name" data-id="${escapeHTML(p.id)}" value="${escapeHTML(p.name)}" aria-label="Nome da pasta">${childrenPanel(state.purchases,p,"purchase")}</div></td><td>${items.length} itens</td><td>—</td><td class="money">${money(folderTotal(p))}</td><td>${done}/${items.length} adquiridos</td><td>—</td><td><button type="button" class="icon-button delete-button" data-delete-purchase="${escapeHTML(p.id)}" title="Excluir pasta e manter produtos" aria-label="Excluir pasta">×</button></td><td class="mobile-card-summary"><button type="button" class="mobile-card-toggle" aria-expanded="false"><span>${escapeHTML(p.name)}<small>${items.length} produtos · ${money(folderTotal(p))}</small></span><span>⌄</span></button><button type="button" class="folder-mobile-expand secondary-button" data-expand-folder="${escapeHTML(p.id)}" data-folder-kind="purchase" aria-expanded="${inlineExpandedFolders.has(folderExpansionKey("purchase",p.id))}">${inlineExpandedFolders.has(folderExpansionKey("purchase",p.id))?"Recolher lista ⌃":"Expandir lista ⌄"}</button></td></tr>`;
@@ -564,7 +544,7 @@
     const resultProducts=rows.filter(p=>!isPurchaseFolder(p));
     $("purchaseResultCount").textContent = resultProducts.length + (resultProducts.length === 1 ? " produto" : " produtos");
     $("purchaseNavCount").textContent = purchaseProducts().length;
-    const total = purchaseProducts().reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
+    const total = C.sumCents(purchaseProducts())/100;
     $("purchaseTotal").textContent = money(total);
     $("purchaseCount").textContent = purchaseProducts().length;
     $("highPriorityCount").textContent = purchaseProducts().filter(p => p.status !== "Comprado").length;
@@ -582,7 +562,7 @@
     const purchased = roots.filter(p => isPurchaseFolder(p)?folderDone(p):p.status === "Comprado");
     const renderCard = p => {
       if(isPurchaseFolder(p))return '<article class="kanban-card purchase-folder-card"><h3>▰ '+escapeHTML(p.name)+'</h3><p class="kanban-note">'+folderProducts(p).length+' produtos · '+money(folderTotal(p))+'</p>'+childrenPanel(state.purchases,p,"purchase")+inlineFolderTable(state.purchases,p,"purchase")+'</article>';
-      const total = Number(p.quantity) * Number(p.value);
+      const total = C.totalCents(p)/100;
       return "<article class=\"kanban-card\" draggable=\"true\" data-kanban-card=\"" + escapeHTML(p.id) + "\">" +
         "<div class=\"kanban-card-top\"><span class=\"kanban-drag-handle\" aria-label=\"Arrastar cartão\" title=\"Arraste para mover\">⠿</span><span class=\"priority-pill priority-" + priorityClass(p.priority) + "\"><i></i>" + escapeHTML(p.priority || "Média") + "</span><button type=\"button\" class=\"kanban-edit\" data-edit-purchase=\"" + escapeHTML(p.id) + "\" aria-label=\"Editar item\" title=\"Editar\">✎</button></div>" +
         "<h3>" + escapeHTML(p.name) + "</h3>" + hierarchyLabel(state.purchases,p) + childrenPanel(state.purchases,p,"purchase") + inlineFolderTable(state.purchases,p,"purchase") +
@@ -617,42 +597,68 @@
     {id:"priority",title:"Prioridade das compras",type:"bar",currency:false},
     {id:"identification",title:"Identificação patrimonial",type:"donut",currency:false}
   ];
-  const mediaChartColors=["#786be0","#21866c","#477ed0","#d28a35","#bf5368","#36a9a2","#9d78cf","#728da0"];
   const mediaChartKey="midia-charts-v1";
-  let mediaChartConfig={};
-  try{mediaChartConfig=JSON.parse(localStorage.getItem(mediaChartKey)||"{}")||{};}catch{}
-  function chartRows(id){
-    const products=purchaseProducts();
-    const group=(list,key,value)=>{const map=new Map();for(const item of list){const k=key(item);map.set(k,(map.get(k)||0)+value(item));}return [...map].map(([label,value])=>({label,value}));};
-    if(id==="budget")return group(products,p=>parentOf(state.purchases,p)?.name||"Compras independentes",p=>Math.round(Number(p.value)*100)*Number(p.quantity)).map(r=>({...r,value:r.value/100})).sort((a,b)=>b.value-a.value);
-    if(id==="condition")return ["Bom","Regular","Danificado","Em manutenção","Não informado"].map((label,i)=>({label:label==="Não informado"?"Não avaliado":label,value:state.assets.filter(a=>(a.condition||"Não informado")===label).reduce((n,a)=>n+Number(a.quantity),0),color:["#21866c","#d28a35","#bf5368","#477ed0","#728da0"][i]}));
-    if(id==="progress")return [{label:"Pendentes",value:products.filter(p=>p.status!=="Comprado").length,color:"#d28a35"},{label:"Adquiridos",value:products.filter(p=>p.status==="Comprado").length,color:"#21866c"}];
-    if(id==="priority")return ["Alta","Média","Baixa"].map((label,i)=>({label,value:products.filter(p=>(p.priority||"Média")===label).length,color:["#bf5368","#d28a35","#477ed0"][i]}));
-    return [{label:"Com patrimônio",value:state.assets.filter(a=>String(a.patrimony||"").trim()).length,color:"#21866c"},{label:"Sem patrimônio",value:state.assets.filter(a=>!String(a.patrimony||"").trim()).length,color:"#d28a35"}];
-  }
-  function mediaChartVisual(rows,type,currency,title){
-    const fmt=n=>currency?money(n):Number(n).toLocaleString("pt-BR");
-    const data=rows.map((r,i)=>({...r,value:Math.max(0,Number(r.value)||0),color:r.color||mediaChartColors[i%mediaChartColors.length]}));
-    const total=data.reduce((a,r)=>a+r.value,0);
-    const legend='<div class="media-chart-legend">'+data.map(r=>'<div><i style="background:'+r.color+'"></i><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(fmt(r.value))+'</strong></div>').join("")+'</div>';
+  const mediaChartIds=mediaChartDefinitions.map(d=>d.id);
+  let mediaLayout=C.normalizeLayout(null,mediaChartIds);
+  try{mediaLayout=C.normalizeLayout(JSON.parse(localStorage.getItem(mediaChartKey)||"{}"),mediaChartIds);}catch(_){}
+  let detailChart=null,chartDrag=null;
+  const chartFmt=(d,n)=>d.currency?money(n/100):Number(n).toLocaleString("pt-BR");
+  const chartColor=i=>"var(--chart-"+(i%8+1)+")";
+  function chartVisual(d,rows,type){
+    const total=rows.reduce((a,r)=>a+r.value,0),max=Math.max(1,...rows.map(r=>r.value));
+    const trigger=(r,i,inner,cls="")=>'<button type="button" class="chart-select '+cls+'" data-chart-id="'+d.id+'" data-chart-key="'+escapeHTML(r.key)+'" aria-label="'+escapeHTML(r.label+": "+chartFmt(d,r.value)+", ver registros")+'">'+inner+'</button>';
+    const legend='<div class="suan-chart-legend">'+rows.map((r,i)=>trigger(r,i,'<i style="background:'+chartColor(i)+'"></i><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(chartFmt(d,r.value))+'</strong>')).join("")+'</div>';
     if(!total)return '<p class="media-chart-empty">Nenhum valor disponível.</p>'+legend;
-    if(type==="donut"||type==="pie"){
-      let offset=0;const stops=data.filter(r=>r.value>0).map(r=>{const start=offset;offset+=r.value/total*100;return r.color+" "+start+"% "+offset+"%";});
-      return '<div class="media-circular-layout"><div class="media-donut '+(type==="pie"?"media-pie":"")+'" style="background:conic-gradient('+stops.join(",")+')" role="img" aria-label="'+escapeHTML(data.map(r=>r.label+": "+fmt(r.value)).join("; "))+'">'+(type==="donut"?'<div><small>Total</small><strong>'+escapeHTML(fmt(total))+'</strong></div>':'')+'</div>'+legend+'</div>';
-    }
-    // SVG bars, scales and exact-value tooltips as in Atlas, adapted to long labels.
-    const max=Math.max(...data.map(r=>r.value),1),height=data.length*45+30;
-    const bars=data.map((r,i)=>{const y=12+i*45,w=r.value/max*325;return '<g><text x="10" y="'+(y+12)+'" font-size="13" fill="currentColor">'+escapeHTML(r.label.length>29?r.label.slice(0,28)+"…":r.label)+'</text><rect x="10" y="'+(y+19)+'" width="325" height="12" rx="5" fill="var(--surface-3)"/><rect x="10" y="'+(y+19)+'" width="'+w+'" height="12" rx="5" fill="'+r.color+'"><title>'+escapeHTML(r.label+": "+fmt(r.value))+'</title></rect><text x="345" y="'+(y+29)+'" font-size="13" fill="currentColor">'+escapeHTML(fmt(r.value))+'</text></g>';}).join("");
-    return '<svg class="media-chart-svg" viewBox="0 0 460 '+height+'" role="img" aria-label="'+escapeHTML(title)+'">'+bars+'</svg>';
+    if(type==="bar")return '<div class="suan-chart-bars">'+rows.map((r,i)=>trigger(r,i,'<span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(chartFmt(d,r.value))+'</strong><span class="suan-bar-track"><span style="width:'+(r.value/max*100)+'%;background:'+chartColor(i)+'"></span></span>','chart-bar')).join("")+'</div>';
+    let start=0;
+    const positive=rows.map((r,i)=>({r,i})).filter(x=>x.r.value>0);
+    const sectors=positive.map(({r,i})=>{
+      const fraction=r.value/total,angle=start*2*Math.PI-Math.PI/2,end=(start+fraction)*2*Math.PI-Math.PI/2;
+      const point=a=>[50+42*Math.cos(a),50+42*Math.sin(a)].join(" ");
+      const desc=escapeHTML(r.label+": "+chartFmt(d,r.value)+", ver registros");
+      let shape;
+      if(type==="donut"){shape='<circle cx="50" cy="50" r="36" fill="none" stroke="'+chartColor(i)+'" stroke-width="18" pathLength="100" stroke-dasharray="'+(fraction*100)+' '+(100-fraction*100)+'" stroke-dashoffset="'+(-start*100)+'" transform="rotate(-90 50 50)"/>';}
+      else if(fraction>=0.999999){shape='<circle cx="50" cy="50" r="42" fill="'+chartColor(i)+'"/>';}
+      else shape='<path d="M 50 50 L '+point(angle)+' A 42 42 0 '+(fraction>.5?1:0)+' 1 '+point(end)+' Z" fill="'+chartColor(i)+'"/>';
+      start+=fraction;return '<g role="button" tabindex="0" data-chart-id="'+d.id+'" data-chart-key="'+escapeHTML(r.key)+'" aria-label="'+desc+'">'+shape+'<title>'+desc+'</title></g>';
+    }).join("");
+    return '<div class="suan-chart-circle"><svg viewBox="0 0 100 100" aria-label="'+escapeHTML(d.title)+'">'+sectors+'</svg>'+(type==="donut"?'<div class="suan-chart-center"><small>Total</small><strong>'+escapeHTML(chartFmt(d,total))+'</strong></div>':'')+'</div>'+legend;
   }
   function renderMediaCharts(){
     const board=$("mediaCharts");if(!board)return;
-    board.innerHTML=mediaChartDefinitions.map(d=>{const rows=chartRows(d.id),cfg=mediaChartConfig[d.id]||{},type=["bar","donut","pie"].includes(cfg.type)?cfg.type:d.type;return '<article class="panel media-chart-card '+(cfg.wide?"media-chart-wide":"")+'"><header><div><span class="eyebrow">ANÁLISE</span><h3>'+escapeHTML(d.title)+'</h3></div><div class="media-chart-tools"><select aria-label="Tipo de gráfico de '+escapeHTML(d.title)+'" data-chart-type="'+d.id+'">'+[["bar","Barras"],["donut","Rosca"],["pie","Pizza"]].map(([v,n])=>'<option value="'+v+'"'+(type===v?" selected":"")+'>'+n+'</option>').join("")+'</select><button type="button" class="icon-button" data-chart-width="'+d.id+'" aria-label="Alternar largura do gráfico" title="Alternar largura">↔</button></div></header>'+mediaChartVisual(rows,type,d.currency,d.title)+'<details class="media-chart-details"><summary>Ver valores detalhados</summary><div>'+rows.map(r=>'<div><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(d.currency?money(r.value):String(r.value))+'</strong></div>').join("")+'</div></details></article>';}).join("");
+    board.innerHTML=mediaLayout.order.map(id=>{const d=mediaChartDefinitions.find(x=>x.id===id),rows=C.chartGroups(state,id),cfg=mediaLayout.charts[id]||{},type=cfg.type||d.type,i=mediaLayout.order.indexOf(id);
+      return '<article class="panel media-chart-card '+(cfg.wide?"media-chart-wide":"")+'" data-chart-card="'+id+'"><header><div><span class="eyebrow">ANÁLISE</span><h3>'+escapeHTML(d.title)+'</h3></div><div class="media-chart-tools"><button type="button" draggable="true" class="icon-button chart-drag" data-chart-drag="'+id+'" aria-label="Arrastar '+escapeHTML(d.title)+'" title="Arrastar ou usar as setas">⠿</button><button type="button" class="icon-button" data-chart-move="-1" data-chart-target="'+id+'" '+(i===0?"disabled":"")+' aria-label="Mover para antes">↑</button><button type="button" class="icon-button" data-chart-move="1" data-chart-target="'+id+'" '+(i===mediaLayout.order.length-1?"disabled":"")+' aria-label="Mover para depois">↓</button><select aria-label="Tipo de gráfico de '+escapeHTML(d.title)+'" data-chart-type="'+id+'">'+[["bar","Barras"],["donut","Rosca"],["pie","Pizza"]].map(([v,n])=>'<option value="'+v+'"'+(type===v?" selected":"")+'>'+n+'</option>').join("")+'</select><button type="button" class="icon-button" data-chart-width="'+id+'" aria-pressed="'+String(!!cfg.wide)+'" aria-label="Alternar largura do gráfico" title="Alternar largura">↔</button></div></header>'+chartVisual(d,rows,type)+'<details class="media-chart-details"><summary>Ver valores detalhados</summary><div>'+rows.map(r=>'<button type="button" class="chart-select" data-chart-id="'+id+'" data-chart-key="'+escapeHTML(r.key)+'"><span>'+escapeHTML(r.label)+'</span><strong>'+escapeHTML(chartFmt(d,r.value))+'</strong></button>').join("")+'</div></details></article>';
+    }).join("");
   }
-  function saveMediaChartConfig(){try{localStorage.setItem(mediaChartKey,JSON.stringify(mediaChartConfig));}catch{}renderMediaCharts();}
-  $("mediaCharts").addEventListener("change",e=>{const id=e.target.dataset.chartType;if(!mediaChartDefinitions.some(d=>d.id===id))return;mediaChartConfig[id]={...mediaChartConfig[id],type:e.target.value};saveMediaChartConfig();});
-  $("mediaCharts").addEventListener("click",e=>{const b=e.target.closest("[data-chart-width]");if(!b)return;const id=b.dataset.chartWidth;mediaChartConfig[id]={...mediaChartConfig[id],wide:!mediaChartConfig[id]?.wide};saveMediaChartConfig();});
-  $("resetCharts").addEventListener("click",()=>{mediaChartConfig={};saveMediaChartConfig();});
+  function saveMediaChartConfig(focusSelector){try{localStorage.setItem(mediaChartKey,JSON.stringify(mediaLayout));}catch(_){showToast("Não foi possível salvar a configuração neste dispositivo.");}renderMediaCharts();if(focusSelector)$( "mediaCharts").querySelector(focusSelector)?.focus({preventScroll:true});}
+  function openChartDetail(id,key){
+    const d=mediaChartDefinitions.find(x=>x.id===id);if(!d)return;
+    const rows=C.chartGroups(state,id),g=rows.find(r=>r.key===key);if(!g)return;
+    detailChart={id,key};
+    const total=rows.reduce((n,r)=>n+r.value,0),pct=C.percentage(g.value,total);
+    $("chartDetailTitle").textContent=g.label;
+    $("chartDetailSummary").textContent=chartFmt(d,g.value)+" de "+chartFmt(d,total)+(pct===null?" · percentual indisponível":" · "+pct.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%")+" · "+g.records.length+" registro(s)";
+    $("chartDetailRows").innerHTML=g.records.length?g.records.map(r=>'<tr><td>'+escapeHTML(r.name)+'</td><td>'+escapeHTML(chartFmt(d,r.value))+'</td></tr>').join(""):'<tr><td colspan="2">Nenhum registro neste recorte.</td></tr>';
+    $("chartDetailExport").disabled=!g.records.length;openModal("chartDetailModal");
+  }
+  $("chartDetailExport").addEventListener("click",()=>{
+    if(!detailChart)return;const {id,key}=detailChart,d=mediaChartDefinitions.find(x=>x.id===id),g=C.chartGroups(state,id).find(x=>x.key===key);if(!g)return;
+    const cell=v=>{let s=String(v);if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+    const content=[["ID","Nome",d.currency?"Valor (BRL)":"Contribuição"],...g.records.map(r=>[r.id,r.name,d.currency?(r.value/100).toFixed(2):r.value])].map(row=>row.map(cell).join(";")).join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\ufeff"+content],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=url;a.download="detalhe-"+id+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  $("mediaCharts").addEventListener("change",e=>{const id=e.target.dataset.chartType;if(!mediaChartIds.includes(id))return;mediaLayout.charts[id]={...mediaLayout.charts[id],type:e.target.value};saveMediaChartConfig('[data-chart-type="'+id+'"]');});
+  $("mediaCharts").addEventListener("click",e=>{
+    const select=e.target.closest("[data-chart-key]");if(select){openChartDetail(select.dataset.chartId,select.dataset.chartKey);return;}
+    const move=e.target.closest("[data-chart-move]");if(move){const id=move.dataset.chartTarget;mediaLayout.order=C.moveLayout(mediaLayout.order,id,Number(move.dataset.chartMove));saveMediaChartConfig('[data-chart-drag="'+id+'"]');return;}
+    const b=e.target.closest("[data-chart-width]");if(b){const id=b.dataset.chartWidth;mediaLayout.charts[id]={...mediaLayout.charts[id],wide:!mediaLayout.charts[id]?.wide};saveMediaChartConfig('[data-chart-width="'+id+'"]');}
+  });
+  $("mediaCharts").addEventListener("keydown",e=>{const el=e.target.closest('g[data-chart-key]');if(el&&["Enter"," "].includes(e.key)){e.preventDefault();openChartDetail(el.dataset.chartId,el.dataset.chartKey);}});
+  $("mediaCharts").addEventListener("dragstart",e=>{const handle=e.target.closest("[data-chart-drag]");if(!handle)return;chartDrag=handle.dataset.chartDrag;e.dataTransfer.setData("text/plain",chartDrag);e.dataTransfer.effectAllowed="move";});
+  $("mediaCharts").addEventListener("dragover",e=>{if(chartDrag&&e.target.closest("[data-chart-card]"))e.preventDefault();});
+  $("mediaCharts").addEventListener("drop",e=>{const target=e.target.closest("[data-chart-card]")?.dataset.chartCard;if(!chartDrag||!target||chartDrag===target)return;e.preventDefault();const id=chartDrag,from=mediaLayout.order.indexOf(id),to=mediaLayout.order.indexOf(target);mediaLayout.order.splice(from,1);mediaLayout.order.splice(to,0,id);chartDrag=null;saveMediaChartConfig('[data-chart-drag="'+id+'"]');});
+  $("mediaCharts").addEventListener("dragend",()=>{chartDrag=null;});
+  $("resetCharts").addEventListener("click",()=>{mediaLayout=C.normalizeLayout(null,mediaChartIds);saveMediaChartConfig();$("resetCharts").focus();});
   function renderOverview() {
     renderMediaCharts();
     const assets = state.assets;
@@ -661,7 +667,7 @@
     $("statPending").textContent = assets.filter(a => !String(a.patrimony || "").trim()).length;
     $("statDamaged").textContent = assets.filter(a => ["Danificado","Em manutenção"].includes(a.condition)).length;
     const purchases = purchaseProducts().filter(p => p.status !== "Comprado").sort((a,b) => ({"Alta":0,"Média":1,"Baixa":2}[a.priority] - {"Alta":0,"Média":1,"Baixa":2}[b.priority])).slice(0,4);
-    $("overviewPurchases").innerHTML = purchases.length ? purchases.map(p => `<div class="mini-row"><div><strong>${escapeHTML(p.name)}</strong><small>${escapeHTML(p.priority)} prioridade · ${Number(p.quantity)} un.</small></div><span class="mini-value">${money(Number(p.quantity)*Number(p.value))}</span></div>`).join("") : '<div class="empty-hint">Nenhuma compra planejada. Cadastre as necessidades no plano de compras.</div>';
+    $("overviewPurchases").innerHTML = purchases.length ? purchases.map(p => `<div class="mini-row"><div><strong>${escapeHTML(p.name)}</strong><small>${escapeHTML(p.priority)} prioridade · ${Number(p.quantity)} un.</small></div><span class="mini-value">${money(C.totalCents(p)/100)}</span></div>`).join("") : '<div class="empty-hint">Nenhuma compra planejada. Cadastre as necessidades no plano de compras.</div>';
     const conditions = ["Bom","Regular","Danificado","Em manutenção","Não informado"];
     const total = assets.reduce((n,a) => n + Number(a.quantity),0) || 1;
     $("conditionSummary").innerHTML = conditions.map(c => {
@@ -747,15 +753,38 @@
     if(b.id==="printPatrimonyLabels")printPatrimonyLabels();
   });
 
-  let scannerStream=null,scannerGeneration=0,scannerMode="lookup",scannerFrame=0;
-  function stopScanner(){scannerGeneration++;cancelAnimationFrame(scannerFrame);if(scannerStream)scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null;$("scannerVideo").srcObject=null;}
-  function parseScannedPatrimony(raw){
-    let code=normalizePatrimony(raw);
-    try{const u=new URL(String(raw).trim()),base=new URL(patrimonyBase);if(u.origin!==base.origin||u.pathname!==base.pathname)return "";code=normalizePatrimony(u.searchParams.get("patrimonio"));}catch(_){}
-    const short=code.match(/^(?:MID[\s-]*)?(\d{1,4})$/);
-    if(short)code="MID-"+short[1].padStart(4,"0");
-    return patrimonyCodes.includes(code)?code:"";
+  let scannerStream=null,scannerGeneration=0,scannerMode="lookup",scannerFrame=0,scannerPhotoBusy=false;
+
+  function stopScanner(){scannerGeneration++;cancelAnimationFrame(scannerFrame);if(scannerStream)scannerStream.getTracks().forEach(t=>t.stop());scannerStream=null;$("scannerVideo").srcObject=null;scannerPhotoBusy=false;$("scannerPhoto").disabled=false;$("scannerPhotoInput").value="";}
+  function openScannerDialog(){openModal("scannerModal");}
+  function decodeQrPixels(source,width,height,maxEdge=1920){
+    if(typeof window.jsQR!=="function"||!width||!height)return "";
+    const canvas=$("scannerCanvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});
+    if(!ctx)return "";
+    const scale=Math.min(1,maxEdge/Math.max(width,height));
+    canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+    ctx.drawImage(source,0,0,canvas.width,canvas.height);
+    const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+    return window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";
   }
+  async function readQrPhoto(file){
+    if(!file||scannerPhotoBusy)return;
+    if(file.size>20*1024*1024){$("scannerStatus").textContent="Imagem muito grande. Escolha uma foto de até 20 MB.";$("scannerPhotoInput").value="";return;}
+    const generation=scannerGeneration;scannerPhotoBusy=true;$("scannerPhoto").disabled=true;
+    const objectUrl=URL.createObjectURL(file);
+    try{
+      $("scannerStatus").textContent="Lendo QR Code da imagem…";
+      const image=new Image();
+      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=objectUrl;});
+      if(generation!==scannerGeneration)return;
+      let raw=decodeQrPixels(image,image.naturalWidth,image.naturalHeight,2400);
+      if(!parseScannedPatrimony(raw)&&"BarcodeDetector" in window){try{const detector=new window.BarcodeDetector({formats:["qr_code"]});const hits=await Promise.race([detector.detect(image),new Promise(resolve=>setTimeout(()=>resolve([]),700))]);raw=window.PatrimonyQr.selectQr(hits.map(x=>x.rawValue),()=>raw,parseScannedPatrimony);}catch(_){}}
+      if(generation!==scannerGeneration)return;
+      if(raw)acceptScannedPatrimony(raw);else $("scannerStatus").textContent="Nenhum QR reconhecido na imagem. Tente uma foto nítida ou digite o código.";
+    }catch(_){if(generation===scannerGeneration)$("scannerStatus").textContent="Não foi possível ler a imagem. Use uma foto JPEG/PNG ou digite o código.";}
+    finally{URL.revokeObjectURL(objectUrl);if(generation===scannerGeneration){scannerPhotoBusy=false;$("scannerPhoto").disabled=false;$("scannerPhotoInput").value="";}}
+  }
+  function parseScannedPatrimony(raw){return window.PatrimonyQr.parsePatrimony(raw,patrimonyBase);}
   let scanQueue=[],scanPosition=0,scanUsed=new Set(),scanPaused=false;
   function queueLabel(){const a=state.assets.find(x=>x.id===scanQueue[scanPosition]);return "Item "+(scanPosition+1)+" de "+scanQueue.length+" — "+(a?.name||"Item removido");}
   let qrSaving=false, pendingQr=null;
@@ -791,7 +820,7 @@
     if(owner&&owner.id!==id)owner.patrimony="";
     if(Number(target.quantity)>1){target.quantity--;state.assets.push({...target,id:uid(),quantity:1,patrimony:code});}else target.patrimony=code;
     scanUsed.add(code);selectedAssets.delete(id);saveState();render();scanPosition++;
-    if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Etiquetas vinculadas localmente; sincronização em segundo plano.");return true;}
+    if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Vinculação enfileirada; aguarde a confirmação da planilha.");return true;}
     $("scannerTitle").textContent=queueLabel();$("scannerStatus").textContent=code+" vinculado localmente. Retire a etiqueta anterior e clique em Continuar.";$("scannerNext").hidden=false;$("scannerManual").value="";return false;
   }
   $("scannerNext").addEventListener("click",()=>{scanPaused=false;$("scannerNext").hidden=true;$("scannerStatus").textContent=queueLabel()+" — escaneie a próxima etiqueta.";});
@@ -819,7 +848,7 @@
     scanPaused=false;$("scannerNext").hidden=true;
     $("scannerTitle").textContent=mode==="queue"?queueLabel():mode==="form"?"Escanear para vincular":"Escanear patrimônio";
     $("scannerManual").value="";$("scannerStatus").textContent="Permita o acesso à câmera. Você também pode digitar o código.";
-    openModal("scannerModal");
+    openScannerDialog();
     if(!navigator.mediaDevices?.getUserMedia){$("scannerStatus").textContent="Câmera indisponível neste navegador. Digite o código ou cole o link.";return;}
     try{
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
@@ -827,32 +856,38 @@
       scannerStream=stream;const video=$("scannerVideo");video.srcObject=stream;await video.play();
       if(generation!==scannerGeneration)return;
       let detector=null;try{if("BarcodeDetector" in window)detector=new window.BarcodeDetector({formats:["qr_code"]});}catch(_){}
-      const canvas=$("scannerCanvas"),ctx=canvas.getContext("2d",{willReadFrequently:true});let last=0;
-      $("scannerStatus").textContent="Posicione o QR Code dentro da câmera.";
+      let last=0;
+      $("scannerStatus").textContent="Posicione o QR Code dentro da câmera. Se necessário, aproxime a etiqueta ou use uma foto.";
       async function frame(now){
         if(generation!==scannerGeneration)return;
-        if(video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0&&now-last>180&&document.activeElement!==$("scannerManual")){
-          last=now;let raw="";
-          if(detector){try{raw=(await detector.detect(video))[0]?.rawValue||"";}catch(_){detector=null;}}
+        const manual=$("scannerManual");
+        const queueBlocked=scannerMode==="queue"&&(scanPaused||qrSaving||pendingQr);
+        if(!scannerPhotoBusy&&!queueBlocked&&video.readyState>=2&&video.videoWidth>0&&video.videoHeight>0&&now-last>250&&!(document.activeElement===manual&&manual.value.trim())){
+          last=now;let hits=[];
+          if(detector){let timer;try{const result=await Promise.race([detector.detect(video),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),450);})]);if(result===null)detector=null;else hits=result.map(x=>x.rawValue);}catch(_){detector=null;}finally{clearTimeout(timer);}}
           if(generation!==scannerGeneration)return;
-          if(!raw&&typeof window.jsQR==="function"&&ctx){try{const scale=Math.min(1,1280/video.videoWidth);canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));ctx.drawImage(video,0,0,canvas.width,canvas.height);const data=ctx.getImageData(0,0,canvas.width,canvas.height);raw=window.jsQR(data.data,data.width,data.height,{inversionAttempts:"attemptBoth"})?.data||"";}catch(_){/* retry on next frame */}}
-          if(raw&&acceptScannedPatrimony(raw))return;
-          if(!detector&&typeof window.jsQR!=="function")$("scannerStatus").textContent="Leitor indisponível. Digite o código ou cole o link.";
+          if(!scannerPhotoBusy){
+            const raw=window.PatrimonyQr.selectQr(hits,()=>{try{return decodeQrPixels(video,video.videoWidth,video.videoHeight);}catch(_){return "";}},parseScannedPatrimony);
+            if(raw&&acceptScannedPatrimony(raw))return;
+            if(!detector&&typeof window.jsQR!=="function")$("scannerStatus").textContent="Leitor indisponível. Verifique a conexão ou digite o código.";
+          }
         }
         if(generation===scannerGeneration)scannerFrame=requestAnimationFrame(frame);
       }
       scannerFrame=requestAnimationFrame(frame);
     }catch(_){if(generation===scannerGeneration){stopScanner();$("scannerStatus").textContent="Não foi possível abrir a câmera. Confira a permissão ou digite o código.";}}
   }
-  $("scanPatrimony").addEventListener("click",()=>{if(pendingQr){openModal("scannerModal");commitQr();return;}scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
+  $("scanPatrimony").addEventListener("click",()=>{if(pendingQr){openScannerDialog();commitQr();return;}scanQueue=[...selectedAssets].filter(id=>state.assets.some(a=>a.id===id));scanPosition=0;scanUsed=new Set();startScanner(scanQueue.length?"queue":"lookup");});
   $("scanAssetPatrimony").addEventListener("click",()=>startScanner("form"));
   $("scannerReconnect").addEventListener("click",async()=>{if(pendingQr){await commitQr();return;}cloudRetryCount=0;$("scannerStatus").textContent="Reconectando…";const ok=await loadFromCloud();$("scannerStatus").textContent=ok?"Conectado. Escaneie ou confirme o código.":"Falha: "+cloudError;});
+  $("scannerPhoto").addEventListener("click",()=>$("scannerPhotoInput").click());
+  $("scannerPhotoInput").addEventListener("change",e=>readQrPhoto(e.target.files[0]));
   $("scannerSubmit").addEventListener("click",()=>acceptScannedPatrimony($("scannerManual").value));
   $("scannerManual").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();acceptScannedPatrimony(e.target.value);}});
   window.addEventListener("pagehide",stopScanner);
   function render() { renderInventory(); renderPurchases(); renderOverview(); $("footerYear").textContent = new Date().getFullYear(); }
-  function openModal(id) { const modal = $(id); modal.classList.remove("hidden"); document.body.style.overflow = "hidden"; const firstField = modal.querySelector("input:not([type=hidden]), select, textarea"); if (firstField && id!=="scannerModal") window.setTimeout(() => {if(!modal.classList.contains("hidden")&&$("scannerModal").classList.contains("hidden"))firstField.focus();}, 80); }
-  function closeModal(id) { if(id==="scannerModal")stopScanner(); $(id).classList.add("hidden"); document.body.style.overflow = document.querySelector(".modal-backdrop:not(.hidden)")?"hidden":""; }
+  function openModal(id){window.SuanUI.open(id);}
+  function closeModal(id){if(id==="scannerModal")stopScanner();window.SuanUI.close(id);}
   function editAsset(id) {
     const a = state.assets.find(x => x.id === id);
     if (!a) return;
@@ -924,7 +959,7 @@
       ({"Alta":0,"Média":1,"Baixa":2}[a.priority] ?? 3) -
       ({"Alta":0,"Média":1,"Baixa":2}[b.priority] ?? 3)
     ),state.purchases);
-    const total = purchases.filter(p=>!isPurchaseFolder(p)).reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.value) || 0), 0);
+    const total = C.sumCents(purchases.filter(p=>!isPurchaseFolder(p)))/100;
     const lines = [
       "*🛒 PLANO DE COMPRAS DA MÍDIA*",
       "*" + purchases.filter(p=>!isPurchaseFolder(p)).length + " itens · Investimento previsto: " + money(total) + "*",
@@ -1051,9 +1086,8 @@
   $("addPurchaseButton").addEventListener("click",() => { resetPurchaseForm(); if(currentFolder("purchase"))$("purchaseParent").value=activeFolder.purchase; openModal("purchaseModal"); });
   document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click",() => closeModal(b.dataset.close)));
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape") return;
-    const openModalElement = document.querySelector(".modal-backdrop:not(.hidden)");
-    if (openModalElement) closeModal(openModalElement.id);
+    if(event.key!=="Escape"||event.defaultPrevented)return;
+    const modal=window.SuanUI.top();if(modal){event.preventDefault();closeModal(modal.id);}else if($("sidebar").classList.contains("open")){$("sidebar").classList.remove("open");$("mobileMenu").focus();}
   });
   document.querySelectorAll(".modal-backdrop").forEach(backdrop => backdrop.addEventListener("click",e => { if (e.target === backdrop) closeModal(backdrop.id); }));
   $("assetForm").addEventListener("submit",e => {
@@ -1066,24 +1100,25 @@
     if(original&&patrimonyCodes.includes(normalizePatrimony(original.patrimony))&&normalizePatrimony(record.patrimony)!==normalizePatrimony(original.patrimony)){showToast("O número patrimonial permanente não pode ser alterado.");return;}
     record.patrimony=parseScannedPatrimony(record.patrimony)||normalizePatrimony(record.patrimony);if(!validPatrimony(record))return;
     if(!syncInitialized||!syncBase){showToast("Aguarde o carregamento inicial antes de salvar.");return;}
-    if(pendingPhoto){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}const image=pendingPhoto,operation=photoUploadId||uid();record.photoUrl=original?.photoUrl||"";if(id)state.assets=state.assets.map(a=>a.id===id?record:a);else state.assets.push(record);saveState();appendOperation({type:"photo",id:record.id,old:record.photoUrl,operation,image});pendingPhoto="";photoUploadId="";render();closeModal("assetModal");showToast("Foto salva localmente. Envio ao Drive em segundo plano.");return;}
+    if(pendingPhoto){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}const image=pendingPhoto,operation=photoUploadId||uid();record.photoUrl=original?.photoUrl||"";if(id)state.assets=state.assets.map(a=>a.id===id?record:a);else state.assets.push(record);saveState();appendOperation({type:"photo",id:record.id,old:record.photoUrl,operation,image});pendingPhoto="";photoUploadId="";render();closeModal("assetModal");showToast("Foto enfileirada para envio ao Drive.");return;}
     if(original&&String(record.photoUrl||"")!==String(original.photoUrl||"")){if(syncQueue.some(op=>op.type==="photo"&&op.id===id)){showToast("Aguarde o envio da foto anterior antes de trocar ou remover.");return;}}
     if (id) state.assets = state.assets.map(a => a.id === id ? record : a); else state.assets.push(record);
-    saveState(); render(); closeModal("assetModal"); showToast(id ? "Equipamento atualizado." : "Equipamento adicionado.");
+    saveState(); render(); closeModal("assetModal"); showToast(id ? "Atualização enfileirada. Aguarde a sincronização." : "Cadastro enfileirado. Aguarde a sincronização.");
   });
   const updatePurchaseLiveTotal = () => {
     const quantity = Math.max(0, Number($("purchaseQuantity").value) || 0);
     const unitValue = Math.max(0, Number($("purchaseValue").value) || 0);
-    $("purchaseLiveTotal").textContent = money(quantity * unitValue);
+    try{$("purchaseLiveTotal").textContent=money(C.totalCents({quantity,value:unitValue})/100);}catch(_){$("purchaseLiveTotal").textContent="—";}
   };
   ["purchaseQuantity", "purchaseValue"].forEach(id => $(id).addEventListener("input", updatePurchaseLiveTotal));
   $("purchaseForm").addEventListener("submit",e => {
     e.preventDefault();
     const id = $("purchaseId").value;
     const record = {id:id || uid(),name:$("purchaseName").value.trim(),priority:$("purchasePriority").value,quantity:Math.max(1,Number($("purchaseQuantity").value)),value:Math.max(0,Number($("purchaseValue").value)),status:$("purchaseStatus").value,url:safeUrl($("purchaseUrl").value),notes:$("purchaseNotes").value.trim(),parentId:$("purchaseParent").value};
-    if (!record.name) return;
+    if(!record.name)return;
+    try{record.quantity=C.quantity($("purchaseQuantity").value);record.value=C.cents($("purchaseValue").value)/100;C.totalCents(record);}catch(error){showToast(error.message);return;}
     if (id) state.purchases = state.purchases.map(p => p.id === id ? record : p); else state.purchases.push(record);
-    saveState(); render(); closeModal("purchaseModal"); showToast(id ? "Compra atualizada." : "Compra adicionada.");
+    saveState(); render(); closeModal("purchaseModal"); showToast(id ? "Atualização enfileirada. Aguarde a sincronização." : "Compra enfileirada. Aguarde a sincronização.");
   });
   function savePatrimonyField(input, notify = false) {
     const asset = state.assets.find(a => a.id === input.dataset.id);
@@ -1130,11 +1165,9 @@
       }
       input.setCustomValidity("");
     } else if (field === "quantity") {
-      value = Math.max(1, Math.floor(Number(value) || 1));
-      input.value = value;
+      try{value=C.quantity(value);input.value=value;}catch(error){input.value=record[field];showToast(error.message);return;}
     } else if (field === "value") {
-      value = Math.max(0, Number(value) || 0);
-      input.value = value;
+      try{value=C.cents(value)/100;input.value=value;}catch(error){input.value=record[field];showToast(error.message);return;}
     } else {
       value = String(value).trim();
     }
@@ -1145,13 +1178,14 @@
       if(!validPatrimony({...record,[field]:value})){input.value=record[field];return;}
     }
     if (record[field] === value) return;
+    if(kind==="purchase"&&(field==="quantity"||field==="value")){try{C.totalCents({...record,[field]:value});}catch(error){input.value=record[field];showToast(error.message);return;}}
     record[field] = value;
     saveState();
     if (kind === "asset") renderOverview();
     else {
       const row = input.closest("tr");
       const totalCell = row && row.querySelector("[data-purchase-total]");
-      if (totalCell) totalCell.textContent = money(Number(record.quantity) * Number(record.value));
+      if (totalCell) totalCell.textContent = money(C.totalCents(record)/100);
       const urlLink = row && row.querySelector(".open-link");
       if (urlLink && field === "url") {
         urlLink.href = value || "#";
@@ -1159,7 +1193,7 @@
         urlLink.setAttribute("aria-disabled", value ? "false" : "true");
       }
       renderOverview();
-      const total = purchaseProducts().reduce((sum,p) => sum + Number(p.quantity) * Number(p.value),0);
+      const total = C.sumCents(purchaseProducts())/100;
       $("purchaseTotal").textContent = money(total);
       $("highPriorityCount").textContent = purchaseProducts().filter(p => p.status !== "Comprado").length;
       $("purchasedCount").textContent = purchaseProducts().filter(p => p.status === "Comprado").length;
@@ -1173,7 +1207,7 @@
         link.setAttribute("aria-disabled", value ? "false" : "true");
       }
     }
-    const summary=input.closest("tr")?.querySelector(".mobile-card-toggle > span:first-child"); if(summary){summary.firstChild.textContent=record.name; const small=summary.querySelector("small"); if(small)small.textContent=kind==="asset"?record.quantity+" un. · "+record.condition:money(Number(record.quantity)*Number(record.value))+" · "+record.priority;}
+    const summary=input.closest("tr")?.querySelector(".mobile-card-toggle > span:first-child"); if(summary){summary.firstChild.textContent=record.name; const small=summary.querySelector("small"); if(small)small.textContent=kind==="asset"?record.quantity+" un. · "+record.condition:money(C.totalCents(record)/100)+" · "+record.priority;}
     showToast("Alteração salva.");
   }
   $("inventoryBody").addEventListener("change",e => {
@@ -1332,7 +1366,7 @@
       const asset = state.assets.find(a => a.id === del.dataset.deleteAsset);
       if(asset&&patrimonyCodes.includes(normalizePatrimony(asset.patrimony))){showToast("Equipamento identificado: preserve o cadastro e registre a situação nas observações.");return;}
       if (asset && confirm('Excluir "' + asset.name + '" do inventário?')) {
-        state.assets = state.assets.filter(a => a.id !== asset.id).map(a=>a.parentId===asset.id?{...a,parentId:""}:a); saveState(); render(); showToast("Equipamento excluído.");
+        state.assets = state.assets.filter(a => a.id !== asset.id).map(a=>a.parentId===asset.id?{...a,parentId:""}:a); saveState(); render(); showToast("Exclusão enfileirada para sincronização.");
       }
     }
   });
@@ -1343,7 +1377,7 @@
     if (del) {
       const purchase = state.purchases.find(p => p.id === del.dataset.deletePurchase);
       if (purchase && confirm('Excluir "' + purchase.name + '" do plano de compras?')) {
-        state.purchases = state.purchases.filter(p => p.id !== purchase.id).map(p=>p.parentId===purchase.id?{...p,parentId:""}:p); saveState(); render(); showToast("Compra removida.");
+        state.purchases = state.purchases.filter(p => p.id !== purchase.id).map(p=>p.parentId===purchase.id?{...p,parentId:""}:p); saveState(); render(); showToast("Remoção enfileirada para sincronização.");
       }
     }
   });
@@ -1361,10 +1395,13 @@
     const file = e.target.files[0]; if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.assets) || !Array.isArray(data.purchases)) throw new Error("Formato inválido");
-      if (!confirm("Importar este backup substituirá os dados atuais deste navegador. Deseja continuar?")) return;
-      state = {assets:data.assets,purchases:data.purchases}; saveState(); render(); showToast("Backup importado com sucesso.");
-    } catch(error) { showToast("Arquivo inválido. Selecione um backup exportado por este sistema."); }
+      if(!syncInitialized||!cloudReady||syncQueue.length||syncRunning)throw Error("Sincronize as alterações antes de importar.");
+      const next=C.validateBackup(data),changes=diffRows(state,next);
+      if(changes.length>200)throw Error("O backup excede 200 alterações por operação; divida a restauração com segurança.");
+      if(!changes.length){showToast("O backup já corresponde à base atual.");return;}
+      if(!confirm("Backup validado: "+next.assets.length+" equipamentos, "+next.purchases.length+" registros de compras e "+changes.length+" alterações. A restauração será sincronizada com a planilha central. Exporte o backup atual antes de continuar. Confirmar?"))return;
+      state=next;saveState();render();showToast("Restauração enfileirada. Aguarde a confirmação da planilha.");
+    } catch(error) { showToast("Importação não realizada: "+error.message); }
     finally { e.target.value = ""; }
   });
 
@@ -1384,9 +1421,9 @@
 
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
   function restoreRefreshView(){
-    const params=new URLSearchParams(location.search);let view=params.get("aba");
+    const params=new URLSearchParams(location.search);let view=params.get("aba")||params.get("view");
     if(!view){try{view=sessionStorage.getItem("midia-active-view");}catch(_){}}
-    if(["overview","inventory","purchases"].includes(view))setView(view);
+    setView(["overview","inventory","purchases"].includes(view)?view:"overview");
   }
   function restoreRefreshFolder(){
     const params=new URLSearchParams(location.search),view=params.get("aba"),id=params.get("pasta");
@@ -1398,5 +1435,5 @@
   }
   bindInventoryKanban();
   restoreRefreshView();
-  initializeJournal().then(ok=>{render();if(ok){if(syncQueue.length)syncToCloud();else loadFromCloud();}});
+  initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});
 })();
