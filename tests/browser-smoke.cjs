@@ -35,7 +35,7 @@ let chrome,ws;
   const cmd=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});
   const evaluate=async expression=>{const r=await cmd("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
   async function until(expr,ms=15000){const end=Date.now()+ms;while(Date.now()<end){if(await evaluate(expr))return;await wait(80);}throw Error("Timeout: "+expr);}
-  const click=selector=>evaluate("document.querySelector("+JSON.stringify(selector)+").click()");
+  const click=selector=>evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");if(typeof el.click==='function')el.click();else el.dispatchEvent(new MouseEvent('click',{bubbles:true}));})()");
   await cmd("Page.enable");await cmd("Runtime.enable");await cmd("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
   await cmd("Page.addScriptToEvaluateOnNewDocument",{source:"Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{throw Error('synthetic permission denied')}}})"});
   await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
