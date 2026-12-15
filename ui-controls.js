@@ -3,18 +3,20 @@
   "use strict";
   const root=document.documentElement, $=id=>document.getElementById(id), stack=[], original=new Map();
   const reduced=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let savedOverflow="",activeTransition=null,requestedTheme=root.dataset.theme;
   const controls=modal=>[...modal.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length&&!el.closest("[inert]"));
   function top(){return stack.at(-1)?.modal;}
   function reconcile(){
     for(const [el,was] of original)el.inert=was;
-    if(!stack.length){original.clear();document.body.style.overflow="";return;}
+    if(!stack.length){original.clear();document.body.style.overflow=savedOverflow;syncMenu();return;}
     for(const el of document.body.children){if(el.tagName==="SCRIPT"||el.tagName==="STYLE")continue;if(!original.has(el))original.set(el,el.inert);el.inert=el!==top();}
-    document.body.style.overflow="hidden";
+    document.body.style.overflow="hidden";syncMenu();
   }
   function open(id){
     const modal=$(id);if(!modal)return;
     if(top()===modal)return;
     const existing=stack.findIndex(x=>x.modal===modal);if(existing>=0)return;
+    if(!stack.length)savedOverflow=document.body.style.overflow;
     stack.push({modal,trigger:document.activeElement});
     modal.classList.remove("hidden");reconcile();
     const title=modal.querySelector("h2");if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
@@ -40,14 +42,19 @@
   }
   applyTheme(root.dataset.theme);
   $("themeToggle").addEventListener("click",()=>{
-    const next=root.dataset.theme==="dark"?"light":"dark";
-    const change=()=>{applyTheme(next);try{localStorage.setItem("midia-patrimonio-theme",next);}catch(_){window.dispatchEvent(new CustomEvent("suan-preference-error"));}};
+    const next=requestedTheme==="dark"?"light":"dark";requestedTheme=next;
+    const change=()=>{if(requestedTheme!==next)return;applyTheme(next);try{localStorage.setItem("midia-patrimonio-theme",next);}catch(_){window.dispatchEvent(new CustomEvent("suan-preference-error"));}};
+    if(activeTransition){activeTransition.skipTransition?.();activeTransition=null;change();return;}
     if(reduced()||!document.startViewTransition){change();return;}
     const r=$("themeToggle").getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
     if(!r.width){change();return;}
-    try{const transition=document.startViewTransition(change);transition.ready.then(()=>root.animate({clipPath:["circle(0px at "+x+"px "+y+"px)","circle("+radius+"px at "+x+"px "+y+"px)"]},{duration:350,easing:"ease-out",pseudoElement:"::view-transition-new(root)"})).catch(()=>{});transition.finished.catch(()=>{});}catch(_){change();}
+    try{
+      const transition=document.startViewTransition(change);activeTransition=transition;
+      transition.ready.then(()=>{if(activeTransition!==transition||reduced())return;root.animate({clipPath:["circle(0px at "+x+"px "+y+"px)","circle("+radius+"px at "+x+"px "+y+"px)"]},{duration:350,easing:"ease-out",pseudoElement:"::view-transition-new(root)"});}).catch(()=>{});
+      transition.finished.catch(()=>{}).finally(()=>{if(activeTransition===transition)activeTransition=null;});
+    }catch(_){activeTransition=null;change();}
   });
-  function syncMenu(){const b=$("mobileMenu"),sidebar=$("sidebar");b.setAttribute("aria-expanded",String(sidebar.classList.contains("open")));b.setAttribute("aria-controls","sidebar");}
-  new MutationObserver(syncMenu).observe($("sidebar"),{attributes:true,attributeFilter:["class"]});syncMenu();
+  function syncMenu(){for(const id of ["mobileMenu","mobileSettings"]){const button=$(id);button.setAttribute("aria-expanded",String(stack.some(entry=>entry.modal.id==="utilitiesModal")));button.setAttribute("aria-controls","utilitiesModal");}}
+  syncMenu();
   window.SuanUI={open,close,top,reduced,applyTheme};
 })();

@@ -131,6 +131,24 @@ let chrome,ws;
       const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/polish-"+theme+"-"+route+"-1440.png",Buffer.from(shot.data,"base64"));
     }
   }
+  // LEGACY / REF-002: two quick user actions return to the original theme and preference.
+  const originalTheme=await evaluate("document.documentElement.dataset.theme");
+  await evaluate("document.querySelector('#themeToggle').focus();document.querySelector('#themeToggle').click();document.querySelector('#themeToggle').click()");
+  assert.equal(await evaluate("document.documentElement.dataset.theme"),originalTheme);
+  assert.equal(await evaluate("localStorage.getItem('midia-patrimonio-theme')"),originalTheme);
+  assert.equal(await evaluate("document.activeElement.id"),"themeToggle");
+  // Scope menu and modal lifecycle to the true dialog.
+  await cmd("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await evaluate("document.body.style.overflow='auto';document.querySelector('#mobileSettings').focus()");
+  await click("#mobileSettings");
+  assert.equal(await evaluate("document.querySelector('#mobileSettings').getAttribute('aria-expanded')"),"true");
+  assert.equal(await evaluate("document.querySelector('#mobileSettings').getAttribute('aria-controls')"),"utilitiesModal");
+  await click('#utilitiesModal [data-close="utilitiesModal"]');
+  assert.equal(await evaluate("document.body.style.overflow"),"auto");
+  assert.equal(await evaluate("document.querySelector('#mobileSettings').getAttribute('aria-expanded')"),"false");
+  assert.equal(await evaluate("document.activeElement.id"),"mobileSettings");
+  await evaluate("document.body.style.overflow=''");
+  await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   // MOB-QA: mobile touch emulation, both themes, all routes and short landscape.
   const mobileCases=[[320,844],[360,844],[375,844],[390,844],[430,844],[760,844],[390,450],[740,420]];
   async function checkMobile(label,selector){
@@ -173,6 +191,12 @@ let chrome,ws;
   await evaluate("document.querySelector('#purchaseName').value='Compra teste sincronização';document.querySelector('#purchaseQuantity').value='1';document.querySelector('#purchaseValue').value='12.50';document.querySelector('#purchaseForm').requestSubmit()");
   await until("document.querySelector('.save-state').textContent.includes('falha')");
   const journalExpr="new Promise((resolve,reject)=>{const r=indexedDB.open('midia-sync-v190',1);r.onsuccess=()=>{const db=r.result,g=db.transaction('data','readonly').objectStore('data').get('journal');g.onsuccess=()=>{resolve(g.result);db.close()};g.onerror=()=>reject(g.error)};r.onerror=()=>reject(r.error)})";
+  assert.equal(await evaluate("document.querySelector('#syncBanner').hidden"),false);
+  await wait(2800);
+  assert.equal(await evaluate("document.querySelector('#syncBanner').hidden"),false,"Falha permanece após o toast");
+  await cmd("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate("document.querySelector('#syncBannerRetry').getBoundingClientRect().width>0"));
+  await cmd("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   const pendingJournal=await evaluate(journalExpr);
   assert.equal(pendingJournal.queue.length,1);
   assert.equal(pendingJournal.queue[0].attempted,true);
@@ -180,9 +204,13 @@ let chrome,ws;
   assert.ok(statusJsonReads>=1&&statusJsonpReads>=1,"confirmação tentou JSON e JSONP");
   // Simulate recovery after a reload, with receipt already stored on mock server.
   blockReceipts=false;
-  await cmd("Page.reload",{ignoreCache:true});await until("document.querySelector('#bootOverlay')?.hidden");
+  await click("#appVersion");
+  await until("document.querySelector('#bootOverlay')?.hidden && document.querySelector('.save-state').textContent.includes('Sincronizado')",30000);
+  assert.equal(await evaluate("new URL(location.href).searchParams.has('selecionados')||new URL(location.href).searchParams.has('pasta')"),false);
+  assert.equal(await evaluate("document.querySelector('.view.active').id"),"view-purchases");
   await until("document.querySelector('.save-state').textContent.includes('Sincronizado')",20000);
   assert.equal((await evaluate(journalExpr)).queue.length,0);
+  assert.equal(await evaluate("document.querySelector('#syncBanner').hidden"),true);
   assert.equal(postCount,1,"Não reenviar POST cuja confirmação já existe");
   assert.equal(mock.purchases.filter(x=>x.name==="Compra teste sincronização").length,1);
   assert.ok(statusJsonReads>=2);

@@ -54,3 +54,6 @@ AI-BOOT: fonte canônica 1.5 consultada; MOB-001–012, MOB-BOOT e MOB-QA lidos;
 
 ## 1.14.0 — refinamento visual global / SUAN-MASTER 1.6
 AI-BOOT: revisão 1.6, código e manifesto lidos. Revisadas capturas de 1.13.0 em ambos temas. Escopo: shell, visão geral, inventário, compras, Kanban/pastas, tabela editável, gráficos, modais/formulários, ferramentas, QR e feedback. Contratos REF-014–022 registrados como ativos, sem alegar conformidade integral. Testes: contraste determinístico de pares selecionados; matriz anterior de Chromium, novos checks de ação principal e estados. Dados sintéticos, nenhuma escrita real. CI e inspeção visual pendentes; Safari, câmera física, autorização, recibo durável e cobertura integral pendentes.
+
+## 1.15.0 — adoção 1.7 / LEGACY e RESUME
+Baseline da candidata 1.14.0: ec2c2e60bc8c34c7ea321da5558a88b11ca8a94d, CI 49521742687 aprovada. Testes novos: contexto de atualização sem IDs na URL, menu aria-expanded e restauração de overflow/foco, alternância rápida do tema sem transição obsoleta, status persistente de erro em mobile/desktop e recuperação da fila. Testes sintéticos; CI nova pendente. Consulte docs/ADOPTION-1.7.md. A matriz de efeitos não equivale a homologação individual.
