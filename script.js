@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.13.0";
+  const APP_VERSION = "1.14.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -57,7 +57,7 @@
     syncPersist=syncPersist.catch(()=>{}).then(async()=>{const db=await syncDb();await new Promise((resolve,reject)=>{const t=db.transaction("data","readwrite");t.objectStore("data").put(snapshot,"journal");t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error("Armazenamento cancelado"));});});
     return syncPersist;
   }
-  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;$("mobileSyncStatus").textContent=el.textContent;}
+  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.dataset.syncState=syncFault?"error":syncRunning?"syncing":count?"pending":cloudReady?"confirmed":verifiedOffline?"offline":"connecting";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;$("mobileSyncStatus").textContent=el.textContent;}
   function queueRetry(){clearTimeout(syncTimer);if(syncAttempts<5)syncTimer=setTimeout(syncToCloud,Math.min(60000,2000*Math.pow(2,syncAttempts)));}
   function markSyncFault(error,stage="armazenamento local"){syncFault=stage+": "+String(error?.message||error);syncAttempts++;syncIndicator();showToast(stage==="armazenamento local"?"Falha ao proteger os dados locais. Mantenha a página aberta e exporte um backup.":"Confirmação da planilha pendente. A fila será preservada para nova tentativa. "+syncFault);queueRetry();}
   function diffRows(before,after){
@@ -489,7 +489,7 @@
     asset.condition = condition;
     saveState();
     render();
-    showToast("Conservação atualizada.");
+    showToast("Conservação atualizada localmente; confirmação da planilha pendente.");
   }
   function bindInventoryKanban() {
     const board = $("inventoryKanban");
@@ -1281,7 +1281,7 @@
     purchase.status = select.value;
     saveState();
     render();
-    showToast("Situação da compra atualizada.");
+    showToast("Situação atualizada localmente; confirmação da planilha pendente.");
   });
   $("purchaseKanban").addEventListener("click", e => {
     const edit = e.target.closest("[data-edit-purchase]");
@@ -1306,7 +1306,7 @@
     try { localStorage.setItem(PURCHASE_ORDER_KEY, JSON.stringify([...others, ...destinationIds])); } catch (error) {}
     if (movedAcross) saveState();
     renderPurchases();
-    showToast(movedAcross ? "Compra movida e situação atualizada." : "Ordem dos cartões atualizada.");
+    showToast(movedAcross ? "Compra movida localmente; confirmação da planilha pendente." : "Ordem dos cartões atualizada.");
   }
   $("purchaseKanban").addEventListener("pointerdown", e => {
     const handle = e.target.closest(".kanban-drag-handle");
@@ -1394,7 +1394,7 @@
     try { localStorage.setItem(PURCHASE_ORDER_KEY, JSON.stringify([...others,...visibleIds])); } catch (error) { /* Ordem local opcional. */ }
     if (movedAcross) saveState();
     renderPurchases();
-    showToast(movedAcross ? "Compra movida e situação atualizada." : "Ordem dos cartões atualizada.");
+    showToast(movedAcross ? "Compra movida localmente; confirmação da planilha pendente." : "Ordem dos cartões atualizada.");
   });
 
   document.querySelectorAll("[data-purchase-view]").forEach(button => button.addEventListener("click", () => {

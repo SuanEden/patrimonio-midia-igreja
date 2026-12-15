@@ -1,7 +1,7 @@
 {
   "standard": {
     "id": "SUAN-MASTER",
-    "revision": "1.5",
+    "revision": "1.6",
     "source": "https://docs.google.com/document/d/1ORuJD300-dV3BC6F5AUB49o2wZ8Hid5aEcNZdcZCytU/edit"
   },
   "project": {
@@ -116,6 +116,54 @@
     "REF-013": {
       "status": "ACTIVE",
       "reason": "Shell, navegação, formulários, filtros, gráficos, listas, modais e matriz mobile inspirados no comportamento NEXO Bank; marca própria."
+    },
+    "GESTÃO": {
+      "status": "ACTIVE",
+      "reason": "Fluxos por estado, hierarquia e edição existente."
+    },
+    "INTERCÂMBIO": {
+      "status": "ACTIVE",
+      "reason": "Compartilhamento, apresentação, QR e mídia existentes."
+    },
+    "RESILIÊNCIA": {
+      "status": "ACTIVE",
+      "reason": "Fila e atualização existentes, com limites documentados."
+    },
+    "REF-014": {
+      "status": "ACTIVE",
+      "reason": "Kanban de compras e inventário; polish visual e mensagem local."
+    },
+    "REF-015": {
+      "status": "ACTIVE",
+      "reason": "Pastas e subitens; reflow preservado."
+    },
+    "REF-016": {
+      "status": "ACTIVE",
+      "reason": "Tabela editável e alternância de visualização."
+    },
+    "REF-017": {
+      "status": "ACTIVE",
+      "reason": "Compartilhamento/QR de acesso; aparência compartilhada."
+    },
+    "REF-018": {
+      "status": "ACTIVE",
+      "reason": "Modo apresentação; sem alteração da autorização."
+    },
+    "REF-019": {
+      "status": "ACTIVE",
+      "reason": "Scanner existente; polish e homologação física pendente."
+    },
+    "REF-020": {
+      "status": "ACTIVE",
+      "reason": "Mídia existente; sem mudança de armazenamento."
+    },
+    "REF-021": {
+      "status": "ACTIVE",
+      "reason": "Estados visuais da fila; recibo durável e autorização pendentes."
+    },
+    "REF-022": {
+      "status": "ACTIVE",
+      "reason": "Versão e assets; preservar journal e contexto."
     }
   },
   "stack": {

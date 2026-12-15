@@ -120,6 +120,17 @@ let chrome,ws;
     if([375,1280].includes(width)){const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/indicator-"+width+".png",Buffer.from(shot.data,"base64"));}
     await click('#chartDetailModal [data-close="chartDetailModal"]');
   }
+  // Visual regression: semantic contrast pairs (computed values from actual theme).
+  const contrastSource="(()=>{const css=getComputedStyle(document.documentElement);const parse=x=>{x=x.trim();if(!/^#[0-9a-f]{6}$/i.test(x))throw Error('Invalid token '+x);return x.slice(1).match(/../g).map(c=>parseInt(c,16)/255)};const L=x=>parse(x).map(s=>s<=.04045?s/12.92:((s+.055)/1.055)**2.4).reduce((n,s,i)=>n+s*[.2126,.7152,.0722][i],0);return [['--text','--surface'],['--muted','--surface'],['--muted-2','--surface'],['--on-accent','--primary'],['--success','--success-soft'],['--warning','--warning-soft'],['--danger','--danger-soft']].map(([a,b])=>{const x=L(css.getPropertyValue(a)),y=L(css.getPropertyValue(b));return {pair:a+'/'+b,ratio:(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}})})()";
+  for(const theme of ["dark","light"]){
+    if(await evaluate("document.documentElement.dataset.theme")!==theme)await click("#themeToggle");
+    const ratios=await evaluate(contrastSource);
+    for(const pair of ratios)assert.ok(pair.ratio>=4.5,theme+" contrast "+JSON.stringify(pair));
+    for(const route of ["overview","inventory","purchases"]){
+      await click('.nav [data-view="'+route+'"]');await wait(120);
+      const shot=await cmd("Page.captureScreenshot",{format:"png"});fs.writeFileSync("browser-evidence/polish-"+theme+"-"+route+"-1440.png",Buffer.from(shot.data,"base64"));
+    }
+  }
   // MOB-QA: mobile touch emulation, both themes, all routes and short landscape.
   const mobileCases=[[320,844],[360,844],[375,844],[390,844],[430,844],[760,844],[390,450],[740,420]];
   async function checkMobile(label,selector){
@@ -134,7 +145,7 @@ let chrome,ws;
       for(const route of ["overview","inventory","purchases"]){
         await click('.mobile-nav [data-view="'+route+'"]');await wait(80);
         await checkMobile(theme+" "+width+" "+route,".view.active");
-        await checkMobile("topbar",".topbar");await checkMobile("navigation",".mobile-nav");
+        await checkMobile("topbar",".topbar");await checkMobile("navigation",".mobile-nav");if(route!=="overview"){const id=route==="inventory"?"addAssetButton":"addPurchaseButton";await checkMobile("primary action","#"+id);assert.ok(await evaluate("document.getElementById('"+id+"').getBoundingClientRect().height>=44"));}
         assert.equal(await evaluate("getComputedStyle(document.querySelector('#sidebar')).display"),"none");
         if(width===320||width===390){
           const dialog=route==="inventory"?"assetModal":route==="purchases"?"purchaseModal":null;
