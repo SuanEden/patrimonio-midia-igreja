@@ -21,3 +21,12 @@ Incremento de versão solicitado pelo proprietário. Atualiza APP_VERSION, vers�
 
 ## 1.13.0
 Adoção incremental de SUAN-MASTER 1.5, módulo MOBILE/REF-013. Sem alterações de API, regras de domínio ou armazenamento. Publicação condicionada à verificação dos testes de interface; registrar limites de homologação.
+
+## 1.14.0
+Refinamento visual global incremental com revisão 1.6. Sem alteração funcional de domínio, API ou armazenamento. Validar CI/capturas antes de integração, publicação conforme autorização e portões aplicáveis.
+
+## 1.15.0 (candidata)
+Adoção incremental de SUAN-MASTER 1.7, retomada de 1.14.0 sem perda do diff. Correções de cascata, foco, tema, contexto e status persistente. Rollback de código: manter main e deployment anteriores; nenhuma mudança de schema, dados, API ou permissões. Não publicar enquanto SEC-001 e requisitos de homologação obrigatórios estiverem pendentes. CI, inspeção visual e versão efetivamente servida ainda não comprovadas nesta candidata.
+
+## 1.16.0 — candidata em branch de testes
+Seleção da Biblioteca de Design e UI 2.0 (snapshot 0bdee5ddae9a524a3a255969c8896a17b08522ce): estilo institucional, busca com foco, cards e hierarquia, botões de limpar filtros, ícones SVG Lucide, movimento discreto Animista e foco/estados compartilhados. A versão 1.15.0 da PR #38 é a base de trabalho, sem integração. Não mudar backend, schema, dados, permissões ou deploy. Release não autorizada; manter main inalterada até aprovação explícita.

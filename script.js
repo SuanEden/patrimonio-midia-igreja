@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.13.0";
+  const APP_VERSION = "1.16.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -38,12 +38,31 @@
   let bootComplete=false,verifiedOffline=false;
   function bootStatus(message,error=false,detail=""){$("bootMessage").textContent=message;$("bootDetail").textContent=detail;$("bootDetail").hidden=!detail;$("bootRetry").hidden=!error;$("bootBackup").hidden=!error||!(state.assets.length||state.purchases.length);$("bootOffline").hidden=!error||!verifiedOffline;$("bootLoader").hidden=error;}
   function endBoot(){if(bootComplete)return;bootComplete=true;$("bootOverlay").hidden=true;document.documentElement.removeAttribute("data-boot");document.querySelector(".app-shell").inert=false;}
-  $("bootRetry").addEventListener("click",()=>{cloudRetryCount=0;bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
+  $("bootRetry").addEventListener("click",()=>{cloudRetryCount=0;bootStatus("Reconectando à planilha…");if(!syncInitialized){initializeJournal().then(ok=>{if(ok){if(syncQueue.length){restoreRefreshFolder();render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});}else loadFromCloud();});
   $("bootBackup").addEventListener("click",()=>exportBackup());
-  $("bootOffline").addEventListener("click",()=>{if(!verifiedOffline)return;try{render();endBoot();syncIndicator();}catch(error){bootStatus("Não foi possível abrir a cópia local. Exporte-a para preservar os dados.",true,"Renderização: "+String(error.message||error));}});
+  $("bootOffline").addEventListener("click",()=>{if(!verifiedOffline)return;try{restoreRefreshFolder();render();endBoot();syncIndicator();}catch(error){bootStatus("Não foi possível abrir a cópia local. Exporte-a para preservar os dados.",true,"Renderização: "+String(error.message||error));}});
   let cloudReady = false;
   let unsynced=false, savingCloud=false, editSerial=0;
-  function refreshSystem(){if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}if(syncRunning){showToast("Aguarde o envio atual; as demais alterações ficam na fila.");return;}const url=new URL(location.href);const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";url.searchParams.set("aba",view);const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";if(kind&&activeFolder[kind])url.searchParams.set("pasta",activeFolder[kind]);else url.searchParams.delete("pasta");if(selectedAssets.size)url.searchParams.set("selecionados",JSON.stringify([...selectedAssets]));else url.searchParams.delete("selecionados");url.searchParams.set("_refresh",String(Date.now()));persistJournal().then(()=>location.replace(url.href)).catch(markSyncFault);}
+  const REFRESH_CONTEXT_KEY="midia-refresh-context-v1";
+  let refreshing=false;
+  async function refreshSystem(){
+    if(refreshing)return;
+    if(!syncInitialized){showToast("Aguarde o armazenamento local.");return;}
+    if(syncRunning||savingCloud||window.SuanUI.top()){showToast("Conclua a operação atual antes de atualizar.");return;}
+    const button=$("appVersion");refreshing=true;button.disabled=true;
+    const serial=editSerial;
+    try{
+      await persistJournal();
+      if(serial!==editSerial||syncRunning||savingCloud||window.SuanUI.top()){showToast("Há uma nova operação. Tente atualizar novamente.");return;}
+      const view=document.querySelector(".view.active")?.id?.replace("view-","")||"overview";
+      const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";
+      sessionStorage.setItem(REFRESH_CONTEXT_KEY,JSON.stringify({view,folder:kind?activeFolder[kind]:null,selection:[...selectedAssets]}));
+      const url=new URL(location.href);
+      ["aba","pasta","selecionados"].forEach(k=>url.searchParams.delete(k));
+      url.searchParams.set("_refresh",String(Date.now()));location.replace(url.href);
+    }catch(error){showToast("Atualização cancelada: não foi possível preservar o contexto e os dados locais. "+error.message);}
+    finally{refreshing=false;button.disabled=false;}
+  }
   $("appVersion").addEventListener("click",refreshSystem);
   const SYNC_DB="midia-sync-v190";
   let syncQueue=[],syncBase=null,syncPersist=Promise.resolve(),syncInitialized=false,syncFault="",syncAttempts=0,syncRunning=false;
@@ -57,7 +76,18 @@
     syncPersist=syncPersist.catch(()=>{}).then(async()=>{const db=await syncDb();await new Promise((resolve,reject)=>{const t=db.transaction("data","readwrite");t.objectStore("data").put(snapshot,"journal");t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error("Armazenamento cancelado"));});});
     return syncPersist;
   }
-  function syncIndicator(){const el=document.querySelector(".save-state");const count=syncQueue.length;unsynced=!!count;el.textContent=syncFault?"⚠ "+count+" pendente(s) · falha — clique para tentar":syncRunning?"↻ Sincronizando · "+count+" pendente(s)":count?"◷ "+count+" alteração(ões) pendente(s)":cloudReady?"✓ Sincronizado com Google Sheets e Drive":verifiedOffline?"Cópia local · reconectar":"Conectando à nuvem…";el.title=syncFault||"Clique para sincronizar novamente";$("syncAnnouncement").textContent=el.textContent;$("mobileSyncStatus").textContent=el.textContent;}
+  function syncIndicator(){
+    const el=document.querySelector(".save-state"),count=syncQueue.length;unsynced=!!count;
+    const offline=navigator.onLine===false, fault=syncFault||cloudError;
+    const kind=fault?"error":offline?"offline":syncRunning?"syncing":count?"pending":cloudReady?"confirmed":verifiedOffline?"offline":"connecting";
+    const message=kind==="error"?"⚠ "+count+" pendente(s) · falha — clique para tentar":kind==="syncing"?"↻ Sincronizando · "+count+" pendente(s)":kind==="pending"?"◷ "+count+" alteração(ões) pendente(s)":kind==="confirmed"?"✓ Sincronizado com Google Sheets e Drive":kind==="offline"?"Cópia local · "+count+" pendente(s) · reconectar":"Conectando à nuvem…";
+    el.textContent=message;el.dataset.syncState=kind;el.title=fault||"Clique para sincronizar novamente";
+    const announcement=$("syncAnnouncement");if(announcement.textContent!==message)announcement.textContent=message;
+    $("mobileSyncStatus").textContent=message;
+    const banner=$("syncBanner");banner.dataset.syncState=kind;banner.hidden=!["error","offline","pending","syncing"].includes(kind);
+    $("syncBannerText").textContent=kind==="error"?"Sincronização pendente. "+fault:message;
+    $("syncBannerRetry").disabled=syncRunning||offline;
+  }
   function queueRetry(){clearTimeout(syncTimer);if(syncAttempts<5)syncTimer=setTimeout(syncToCloud,Math.min(60000,2000*Math.pow(2,syncAttempts)));}
   function markSyncFault(error,stage="armazenamento local"){syncFault=stage+": "+String(error?.message||error);syncAttempts++;syncIndicator();showToast(stage==="armazenamento local"?"Falha ao proteger os dados locais. Mantenha a página aberta e exporte um backup.":"Confirmação da planilha pendente. A fila será preservada para nova tentativa. "+syncFault);queueRetry();}
   function diffRows(before,after){
@@ -100,7 +130,7 @@
     throw Error(sendError?"Envio não confirmado; a operação continua na fila.":"Gravação ainda não confirmada.");
   }
   async function syncToCloud(){
-    if(!syncInitialized||syncRunning||!syncQueue.length)return;
+    if(!syncInitialized||syncRunning||refreshing||!syncQueue.length)return;
     syncRunning=true;syncIndicator();
     let stage="armazenamento local";
     try{
@@ -122,7 +152,7 @@
         }else{
           result=await confirmQueuedOperation(op,{action:"patchState",operation:op.operation,changes:op.changes},{action:"patchStatus",operation:op.operation});
         }
-        syncQueue.shift();syncBase=clone(state);syncFault="";syncAttempts=0;cloudReady=true;
+        syncQueue.shift();syncBase=clone(state);syncFault="";cloudError="";syncAttempts=0;cloudReady=true;
         stage="armazenamento local";await persistJournal();stage="confirmação da planilha";
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
         syncIndicator();if(op.type==="photo")renderInventory();
@@ -172,7 +202,7 @@
     if(cloudLoadPromise)return cloudLoadPromise;
     if(unsynced){cloudError="Existem alterações locais pendentes. Exporte um backup antes de reconectar.";return Promise.resolve(false);}
     clearTimeout(cloudRetryTimer);
-    document.querySelector(".save-state").textContent="Conectando ao Google Sheets…";
+    cloudError="";syncIndicator();
     cloudLoadPromise=(async()=>{
       let stage="comunicação";
       try{
@@ -194,24 +224,24 @@
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
         endBoot();
         if($("scannerModal").classList.contains("hidden"))openPatrimonyFromUrl();
-        document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
+        syncIndicator();
         return true;
       }catch(error){
         cloudReady=false;cloudError=stage+": "+String(error.message||error);if(!bootComplete)bootStatus("Não foi possível abrir a base central. Tente novamente ou use as opções de recuperação disponíveis.",true,cloudError);
-        document.querySelector(".save-state").textContent="Falha na conexão · clique para reconectar";
-        document.querySelector(".save-state").title=cloudError;
+        syncIndicator();
         if(!unsynced&&cloudRetryCount<3){cloudRetryCount++;cloudRetryTimer=setTimeout(loadFromCloud,Math.min(15000,2000*cloudRetryCount));}
         return false;
       }finally{cloudLoadPromise=null;}
     })();
     return cloudLoadPromise;
   }
-  function retrySync(){clearTimeout(syncTimer);syncAttempts=0;syncFault="";if(syncQueue.length)syncToCloud();else{cloudRetryCount=0;cloudReady=false;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});}}
+  function retrySync(){if(syncRunning||refreshing)return;clearTimeout(syncTimer);syncAttempts=0;syncFault="";cloudError="";if(syncQueue.length)syncToCloud();else{cloudRetryCount=0;cloudReady=false;loadFromCloud().then(ok=>{if(!ok)showToast(cloudError);});}}
   document.querySelector(".save-state").addEventListener("click",retrySync);
+  $("syncBannerRetry").addEventListener("click",retrySync);
   $("retrySyncButton").addEventListener("click",()=>{closeModal("utilitiesModal");retrySync();});
   window.addEventListener("suan-preference-error",()=>showToast("Não foi possível persistir a preferência neste dispositivo."));
-  window.addEventListener("offline",()=>{document.querySelector(".save-state").textContent="Offline · alterações aguardam conexão";});
-  window.addEventListener("online",()=>{syncAttempts=0;cloudRetryCount=0;if(syncQueue.length)syncToCloud();else loadFromCloud();});
+  window.addEventListener("offline",syncIndicator);
+  window.addEventListener("online",()=>{syncAttempts=0;cloudRetryCount=0;cloudReady=false;cloudError="";syncIndicator();if(syncQueue.length)syncToCloud();else loadFromCloud();});
   function showToast(message) {
     const toast = $("toast");
     toast.textContent = message;
@@ -443,6 +473,9 @@
       (!category || a.category === category) && (!condition || a.condition === condition) && (!patrimonyFilter || (patrimonyFilter === "assigned") === Boolean(String(a.patrimony || "").trim()))
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
+    const activeInventoryFilters=["inventorySearch","categoryFilter","conditionFilter","patrimonyFilter"].filter(id=>$(id).value.trim()).length;
+    $("resetInventoryFilters").hidden=activeInventoryFilters===0;
+    $("resetInventoryFilters").textContent=activeInventoryFilters===1?"Limpar filtro":"Limpar "+activeInventoryFilters+" filtros";
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
     $("inventoryBody").innerHTML = (folder?rows:expandedFolderRows(state.assets,visibleRoots(rows,state.assets),rows,"asset")).map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
@@ -489,7 +522,7 @@
     asset.condition = condition;
     saveState();
     render();
-    showToast("Conservação atualizada.");
+    showToast("Conservação atualizada localmente; confirmação da planilha pendente.");
   }
   function bindInventoryKanban() {
     const board = $("inventoryKanban");
@@ -598,6 +631,9 @@
     $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
     const resultProducts=rows.filter(p=>!isPurchaseFolder(p));
     $("purchaseResultCount").textContent = resultProducts.length + (resultProducts.length === 1 ? " produto" : " produtos");
+    const activePurchaseFilters=["purchaseSearch","priorityFilter","purchaseStatusFilter"].filter(id=>$(id).value.trim()).length;
+    $("resetPurchaseFilters").hidden=activePurchaseFilters===0;
+    $("resetPurchaseFilters").textContent=activePurchaseFilters===1?"Limpar filtro":"Limpar "+activePurchaseFilters+" filtros";
     $("purchaseNavCount").textContent = purchaseProducts().length;
     const total = C.sumCents(purchaseProducts())/100;
     $("purchaseTotal").textContent = money(total);
@@ -856,7 +892,7 @@
       state=response.state;cloudReady=true;pendingQr=null;
       try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(_){}
       scanUsed.add(op.code);selectedAssets.delete(op.id);render();scanPosition++;
-      document.querySelector(".save-state").textContent="Sincronizado com Google Sheets";
+      syncIndicator();
       if($("scannerModal").classList.contains("hidden")){showToast(op.code+" salvo na planilha.");return;}
       if(scanPosition>=scanQueue.length){closeModal("scannerModal");showToast("Vinculação concluída: "+scanPosition+" etiquetas confirmadas.");return;}
       scanPaused=true;$("scannerTitle").textContent=queueLabel();$("scannerStatus").textContent=op.code+" salvo na planilha. Retire a etiqueta anterior e clique em Continuar.";$("scannerNext").hidden=false;$("scannerManual").value="";
@@ -1281,7 +1317,7 @@
     purchase.status = select.value;
     saveState();
     render();
-    showToast("Situação da compra atualizada.");
+    showToast("Situação atualizada localmente; confirmação da planilha pendente.");
   });
   $("purchaseKanban").addEventListener("click", e => {
     const edit = e.target.closest("[data-edit-purchase]");
@@ -1306,7 +1342,7 @@
     try { localStorage.setItem(PURCHASE_ORDER_KEY, JSON.stringify([...others, ...destinationIds])); } catch (error) {}
     if (movedAcross) saveState();
     renderPurchases();
-    showToast(movedAcross ? "Compra movida e situação atualizada." : "Ordem dos cartões atualizada.");
+    showToast(movedAcross ? "Compra movida localmente; confirmação da planilha pendente." : "Ordem dos cartões atualizada.");
   }
   $("purchaseKanban").addEventListener("pointerdown", e => {
     const handle = e.target.closest(".kanban-drag-handle");
@@ -1394,7 +1430,7 @@
     try { localStorage.setItem(PURCHASE_ORDER_KEY, JSON.stringify([...others,...visibleIds])); } catch (error) { /* Ordem local opcional. */ }
     if (movedAcross) saveState();
     renderPurchases();
-    showToast(movedAcross ? "Compra movida e situação atualizada." : "Ordem dos cartões atualizada.");
+    showToast(movedAcross ? "Compra movida localmente; confirmação da planilha pendente." : "Ordem dos cartões atualizada.");
   });
 
   document.querySelectorAll("[data-purchase-view]").forEach(button => button.addEventListener("click", () => {
@@ -1438,6 +1474,8 @@
   });
   ["inventorySearch","categoryFilter","conditionFilter","patrimonyFilter"].forEach(id => $(id).addEventListener(id === "inventorySearch" ? "input" : "change",renderInventory));
   ["purchaseSearch","priorityFilter","purchaseStatusFilter"].forEach(id => $(id).addEventListener(id === "purchaseSearch" ? "input" : "change",renderPurchases));
+  $("resetInventoryFilters").addEventListener("click",()=>{clearFolderFilters("asset");renderInventory();$("inventorySearch").focus();});
+  $("resetPurchaseFilters").addEventListener("click",()=>{clearFolderFilters("purchase");renderPurchases();$("purchaseSearch").focus();});
 
   $("importBackupButton").addEventListener("click",() => $("importFile").click());
   $("backupButton").addEventListener("click",exportBackup);
@@ -1476,20 +1514,24 @@
   document.addEventListener("fullscreenchange",() => { if (!document.fullscreenElement && document.body.classList.contains("presentation-mode")) exitPresentation(); });
 
   document.addEventListener("click", e => { const b=e.target.closest(".mobile-card-toggle"); if(!b)return; const row=b.closest("tr"); const expanded=row.classList.toggle("expanded"); b.setAttribute("aria-expanded",String(expanded)); });
+  let refreshContext=null;
   function restoreRefreshView(){
-    const params=new URLSearchParams(location.search);let view=params.get("aba")||params.get("view");
+    const params=new URLSearchParams(location.search);
+    if(params.has("_refresh")){try{refreshContext=JSON.parse(sessionStorage.getItem(REFRESH_CONTEXT_KEY)||"null");sessionStorage.removeItem(REFRESH_CONTEXT_KEY);}catch(_){}}
+    let view=refreshContext?.view||params.get("aba")||params.get("view");
     if(!view){try{view=sessionStorage.getItem("midia-active-view");}catch(_){}}
     setView(["overview","inventory","purchases"].includes(view)?view:"overview");
   }
   function restoreRefreshFolder(){
-    const params=new URLSearchParams(location.search),view=params.get("aba"),id=params.get("pasta");
+    const params=new URLSearchParams(location.search),view=refreshContext?.view||params.get("aba"),id=refreshContext?.folder||params.get("pasta");
     const kind=view==="inventory"?"asset":view==="purchases"?"purchase":"";
     if(kind&&id){const list=kind==="asset"?state.assets:state.purchases;if(list.some(x=>x.id===id&&!x.parentId)){previousFolderView[kind]=kind==="asset"?inventoryView:purchaseView;activeFolder[kind]=id;}}
-    try{const ids=JSON.parse(params.get("selecionados")||"[]");if(Array.isArray(ids))ids.forEach(id=>{if(state.assets.some(a=>a.id===id))selectedAssets.add(id);});}catch(_){}
+    try{const ids=refreshContext?.selection||JSON.parse(params.get("selecionados")||"[]");if(Array.isArray(ids))ids.forEach(id=>{if(state.assets.some(a=>a.id===id))selectedAssets.add(id);});}catch(_){}
     // Remove one-time navigation parameters, retaining permanent QR links.
-    if(params.has("aba")||params.has("pasta")||params.has("_refresh")){const url=new URL(location.href);["aba","pasta","_refresh","selecionados"].forEach(k=>url.searchParams.delete(k));try{history.replaceState(null,"",url.href);}catch(_){}}
+    refreshContext=null;
+    if(params.has("aba")||params.has("pasta")||params.has("_refresh")||params.has("selecionados")){const url=new URL(location.href);["aba","pasta","_refresh","selecionados"].forEach(k=>url.searchParams.delete(k));try{history.replaceState(null,"",url.href);}catch(_){}}
   }
   bindInventoryKanban();
   restoreRefreshView();
-  initializeJournal().then(ok=>{if(ok){if(syncQueue.length){render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});
+  initializeJournal().then(ok=>{if(ok){if(syncQueue.length){restoreRefreshFolder();render();endBoot();syncToCloud();}else loadFromCloud();}else bootStatus(syncFault,true);});
 })();

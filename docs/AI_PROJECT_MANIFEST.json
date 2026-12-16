@@ -1,7 +1,7 @@
 {
   "standard": {
     "id": "SUAN-MASTER",
-    "revision": "1.5",
+    "revision": "1.7",
     "source": "https://docs.google.com/document/d/1ORuJD300-dV3BC6F5AUB49o2wZ8Hid5aEcNZdcZCytU/edit"
   },
   "project": {
@@ -116,6 +116,166 @@
     "REF-013": {
       "status": "ACTIVE",
       "reason": "Shell, navegação, formulários, filtros, gráficos, listas, modais e matriz mobile inspirados no comportamento NEXO Bank; marca própria."
+    },
+    "GESTÃO": {
+      "status": "ACTIVE",
+      "reason": "Fluxos por estado, hierarquia e edição existente."
+    },
+    "INTERCÂMBIO": {
+      "status": "ACTIVE",
+      "reason": "Compartilhamento, apresentação, QR e mídia existentes."
+    },
+    "RESILIÊNCIA": {
+      "status": "ACTIVE",
+      "reason": "Fila e atualização existentes, com limites documentados."
+    },
+    "REF-014": {
+      "status": "ACTIVE",
+      "reason": "Kanban de compras e inventário; polish visual e mensagem local."
+    },
+    "REF-015": {
+      "status": "ACTIVE",
+      "reason": "Pastas e subitens; reflow preservado."
+    },
+    "REF-016": {
+      "status": "ACTIVE",
+      "reason": "Tabela editável e alternância de visualização."
+    },
+    "REF-017": {
+      "status": "ACTIVE",
+      "reason": "Compartilhamento/QR de acesso; aparência compartilhada."
+    },
+    "REF-018": {
+      "status": "ACTIVE",
+      "reason": "Modo apresentação; sem alteração da autorização."
+    },
+    "REF-019": {
+      "status": "ACTIVE",
+      "reason": "Scanner existente; polish e homologação física pendente."
+    },
+    "REF-020": {
+      "status": "ACTIVE",
+      "reason": "Mídia existente; sem mudança de armazenamento."
+    },
+    "REF-021": {
+      "status": "ACTIVE",
+      "reason": "Estados visuais da fila; recibo durável e autorização pendentes."
+    },
+    "REF-022": {
+      "status": "ACTIVE",
+      "reason": "Versão e assets; preservar journal e contexto."
+    },
+    "LEGACY": {
+      "status": "REQUIRED",
+      "reason": "Sistema existente HTML/CSS/JS e Apps Script; reconciliação incremental por família."
+    },
+    "RESUME": {
+      "status": "REQUIRED",
+      "reason": "PR 38 não integrada; baseline ec2c2e60bc8c34c7ea321da5558a88b11ca8a94d, CI 49521742687."
+    },
+    "QA": {
+      "status": "REQUIRED",
+      "reason": "Regressão, efeito individual, matriz de rotas e homologação em camadas."
+    },
+    "EFFECT-01": {
+      "status": "OPTIONAL",
+      "reason": "Fundo animado: Hero admite decoração, mas fundo estático escolhido por estabilidade visual."
+    },
+    "EFFECT-02": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Partículas: Não há componente decorativo que se beneficie de partículas."
+    },
+    "EFFECT-03": {
+      "status": "ACTIVE",
+      "reason": "Glassmorphism: Backdrop de diálogo; fallback opaco e loading independente; teste individual pendente."
+    },
+    "EFFECT-04": {
+      "status": "OPTIONAL",
+      "reason": "Iluminação inteligente: Card interativo existe, mas brilho por cursor não adotado para evitar interferência no drag."
+    },
+    "EFFECT-05": {
+      "status": "ACTIVE",
+      "reason": "Transição circular: Tema; concorrência de transição corrigida."
+    },
+    "EFFECT-06": {
+      "status": "ACTIVE",
+      "reason": "Ícone de tema: SVG sol/lua e nome acessível; animação própria ainda não comprovada."
+    },
+    "EFFECT-07": {
+      "status": "ACTIVE",
+      "reason": "Entrada progressiva: Entrada de rota .view; teste de re-render e movimento pendente."
+    },
+    "EFFECT-08": {
+      "status": "OPTIONAL",
+      "reason": "Títulos animados: Título prioriza leitura; entrada de rota já presente, sem animação própria."
+    },
+    "EFFECT-09": {
+      "status": "OPTIONAL",
+      "reason": "Gradiente animado: Hero e total têm gradiente estático; não animar texto."
+    },
+    "EFFECT-10": {
+      "status": "ACTIVE",
+      "reason": "Cards interativos: Kanban; geometria não altera em hover/drag."
+    },
+    "EFFECT-11": {
+      "status": "OPTIONAL",
+      "reason": "Brilho de botão: Botões acionáveis; feedback de cor escolhido, sem brilho decorativo."
+    },
+    "EFFECT-12": {
+      "status": "OPTIONAL",
+      "reason": "Clique: Ação habilitada; resposta sem escala deliberada para estabilidade; verificar gesto único."
+    },
+    "EFFECT-13": {
+      "status": "ACTIVE",
+      "reason": "Campos iluminados: Anel de foco compartilhado e erro; verificação individual pendente."
+    },
+    "EFFECT-14": {
+      "status": "ACTIVE",
+      "reason": "Linhas interativas: Tabela editável; hover/foco e ações; verificação individual pendente."
+    },
+    "EFFECT-15": {
+      "status": "OPTIONAL",
+      "reason": "Registro novo: Não destacar antes de confirmação; ausência de destaque individual confirmado documentada."
+    },
+    "EFFECT-16": {
+      "status": "ACTIVE",
+      "reason": "Mensagens animadas: Toast transitório e banner persistente real; testar falha e recuperação."
+    },
+    "EFFECT-17": {
+      "status": "ACTIVE",
+      "reason": "Modais: Diálogo/foco/inert; restauração de scroll e menu corrigidas."
+    },
+    "EFFECT-18": {
+      "status": "OPTIONAL",
+      "reason": "Indicadores pulsantes: Atividade real existe; texto de estado imediato preferido, sem pulso contínuo."
+    },
+    "EFFECT-19": {
+      "status": "OPTIONAL",
+      "reason": "Contadores: Valores patrimoniais e financeiros exatos, sem valores intermediários fictícios."
+    },
+    "EFFECT-20": {
+      "status": "ACTIVE",
+      "reason": "Barras: Gráfico existente; domínio não negativo, animação individual ainda pendente."
+    },
+    "EFFECT-21": {
+      "status": "ACTIVE",
+      "reason": "Circulares: Pizza/rosca com denominador explícito; teste zero/incompatível pendente."
+    },
+    "EFFECT-22": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Anéis dinâmicos: Sem anel decorativo independente aprovado; rosca analítica não deve girar."
+    },
+    "EFFECT-23": {
+      "status": "ACTIVE",
+      "reason": "Progresso: Conservação e abertura; percentuais reais e loading indeterminado; teste individual pendente."
+    },
+    "EFFECT-24": {
+      "status": "NOT_APPLICABLE",
+      "reason": "Órbita: Sem órbita aprovada na identidade existente."
+    },
+    "SUAN-LIBRARY-UI-2.0": {
+      "status": "ACTIVE",
+      "reason": "Adaptações seletivas Uiverse (inputs, cards, botão), Animista (entrada de rota) e Lucide SVG para dashboard/inventário/compras, sem dependências externas; snapshot 0bdee5ddae9a524a3a255969c8896a17b08522ce. Publicação não autorizada."
     }
   },
   "stack": {
@@ -138,6 +298,11 @@
       "requirementId": "SEC-001",
       "reason": "Acesso anônimo atual exige decisão e migração de autorização real; bloqueia release, não constitui dispensa.",
       "decision": "Não inserir segredo no cliente nem trocar permissões de produção sem plano e autorização específica; preparar validação e documentação."
+    },
+    {
+      "requirementId": "DONE-001",
+      "reason": "SEC-001 crítico e QA complementar não homologados; autorização de produção nesta demanda é condicional.",
+      "decision": "Preservar branch oficial e API; PR 38 em homologação, sem reduzir critério."
     }
   ]
 }
