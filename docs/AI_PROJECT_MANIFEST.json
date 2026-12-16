@@ -272,6 +272,10 @@
     "EFFECT-24": {
       "status": "NOT_APPLICABLE",
       "reason": "Órbita: Sem órbita aprovada na identidade existente."
+    },
+    "SUAN-LIBRARY-UI-2.0": {
+      "status": "ACTIVE",
+      "reason": "Adaptações seletivas Uiverse (inputs, cards, botão), Animista (entrada de rota) e Lucide SVG para dashboard/inventário/compras, sem dependências externas; snapshot 0bdee5ddae9a524a3a255969c8896a17b08522ce. Publicação não autorizada."
     }
   },
   "stack": {

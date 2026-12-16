@@ -10,3 +10,6 @@ Mantém Deep Indigo, logotipo, fontes e navegação. Camada suan-system.css cent
 
 ## 1.15.0 — reconciliação do legado
 Consolidadas declarações concorrentes de hover primário, menu ativo, margem/raio de expansão, indicador de sincronização e visibilidade mobile antiga. A regra !important de margem foi eliminada na origem. Tema, navegação modal e estado central possuem donos explícitos. Banner de sincronização mantém falhas visíveis no mobile; contexto de atualização usa sessionStorage. Outros conflitos/overrides ainda exigem inspeção computada por família. Não se declara refatoração integral da cascata.
+
+## 1.16.0 — Biblioteca SUAN de Design e UI 2.0
+Adaptação seletiva com origem congelada em `SuanEden/suan-biblioteca-design-ui@0bdee5ddae9a524a3a255969c8896a17b08522ce`. A folha `suan-library-ui.css` complementa os contratos existentes, sem substituir `style.css` nem `suan-system.css`; alterar nela somente decisões desta integração. Cabeçalho e cartões têm hierarquia refinada, busca possui sinal de foco visível, tabelas e Kanban destacam foco e estado, formulários preservam labels e alvos touch, e a entrada de rota usa opacidade + deslocamento curto respeitando reduced-motion. Ícones Lucide são SVG inline, sem requests extras. Ações de limpar filtros são apenas apresentação, sem escrita. Ver docs/LIBRARY_UI_ADOPTION.md e licenças.

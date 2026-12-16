@@ -4,7 +4,7 @@
   const C = window.SuanCore;
   const PURCHASE_VIEW_KEY = "midia-patrimonio-purchase-view-v2";
   const PURCHASE_ORDER_KEY = "midia-patrimonio-purchase-order";
-  const APP_VERSION = "1.15.0";
+  const APP_VERSION = "1.16.0";
   const API_URL = "https://script.google.com/macros/s/AKfycbyeusbADQDtOUV6pYsuim0LCqP4Sf8BL1rmKa_fgDFwHyL5-OhJGTS8Gk-WxWN7NsRrqQ/exec";
   let state = loadState();
   let inventoryView = "kanban";
@@ -473,6 +473,9 @@
       (!category || a.category === category) && (!condition || a.condition === condition) && (!patrimonyFilter || (patrimonyFilter === "assigned") === Boolean(String(a.patrimony || "").trim()))
     );
     $("inventoryResultCount").textContent = rows.length + (rows.length === 1 ? " registro" : " registros");
+    const activeInventoryFilters=["inventorySearch","categoryFilter","conditionFilter","patrimonyFilter"].filter(id=>$(id).value.trim()).length;
+    $("resetInventoryFilters").hidden=activeInventoryFilters===0;
+    $("resetInventoryFilters").textContent=activeInventoryFilters===1?"Limpar filtro":"Limpar "+activeInventoryFilters+" filtros";
     $("inventoryEmpty").classList.toggle("hidden", rows.length > 0);
     $("inventoryBody").innerHTML = (folder?rows:expandedFolderRows(state.assets,visibleRoots(rows,state.assets),rows,"asset")).map(a => `
       <tr data-asset-row="${escapeHTML(a.id)}" class="${parentOf(state.assets,a)?"subitem-row":""}">
@@ -628,6 +631,9 @@
     $("purchasesEmpty").classList.toggle("hidden", rows.length > 0);
     const resultProducts=rows.filter(p=>!isPurchaseFolder(p));
     $("purchaseResultCount").textContent = resultProducts.length + (resultProducts.length === 1 ? " produto" : " produtos");
+    const activePurchaseFilters=["purchaseSearch","priorityFilter","purchaseStatusFilter"].filter(id=>$(id).value.trim()).length;
+    $("resetPurchaseFilters").hidden=activePurchaseFilters===0;
+    $("resetPurchaseFilters").textContent=activePurchaseFilters===1?"Limpar filtro":"Limpar "+activePurchaseFilters+" filtros";
     $("purchaseNavCount").textContent = purchaseProducts().length;
     const total = C.sumCents(purchaseProducts())/100;
     $("purchaseTotal").textContent = money(total);
@@ -1468,6 +1474,8 @@
   });
   ["inventorySearch","categoryFilter","conditionFilter","patrimonyFilter"].forEach(id => $(id).addEventListener(id === "inventorySearch" ? "input" : "change",renderInventory));
   ["purchaseSearch","priorityFilter","purchaseStatusFilter"].forEach(id => $(id).addEventListener(id === "purchaseSearch" ? "input" : "change",renderPurchases));
+  $("resetInventoryFilters").addEventListener("click",()=>{clearFolderFilters("asset");renderInventory();$("inventorySearch").focus();});
+  $("resetPurchaseFilters").addEventListener("click",()=>{clearFolderFilters("purchase");renderPurchases();$("purchaseSearch").focus();});
 
   $("importBackupButton").addEventListener("click",() => $("importFile").click());
   $("backupButton").addEventListener("click",exportBackup);

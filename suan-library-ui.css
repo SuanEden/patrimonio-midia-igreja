@@ -1,0 +1,140 @@
+/* Biblioteca SUAN de Design e UI 2.0 — adaptação seletiva para o Patrimônio da Mídia.
+   Referências e licenças: docs/LIBRARY_UI_ADOPTION.md e docs/THIRD_PARTY_LICENSES/.
+   Uiverse (LeonKohli: busca, LeryLey: cartão, 0x3ther: ação) — MIT.
+   Animista (fade-in-bottom, duração/distância reduzidas) — FreeBSD + MIT da fonte intermediária.
+   Lucide (ícones SVG inline no HTML) — ISC + MIT (Feather).
+   Não importa dependências ou recursos externos. */
+.app-shell{
+  --suan-ui-ease:cubic-bezier(.2,.7,.2,1);
+  --suan-ui-fast:160ms;
+  --suan-ui-medium:190ms;
+  --suan-ui-lift-shadow:0 10px 22px rgba(25,25,56,.10);
+}
+html[data-theme="dark"] .app-shell{--suan-ui-lift-shadow:0 10px 25px rgba(0,0,0,.27)}
+.app-shell .view.active{animation:suan-library-enter var(--suan-ui-medium) var(--suan-ui-ease) both}
+@keyframes suan-library-enter{
+  from{opacity:.94;transform:translateY(6px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.app-shell .page-heading{position:relative;gap:20px;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:22px}
+.app-shell .page-heading h1{letter-spacing:-.8px}
+.app-shell .page-heading p{max-width:74ch}
+.app-shell .eyebrow{font-weight:800}
+.app-shell .section-title{gap:12px}
+.app-shell .section-title h2{letter-spacing:-.45px}
+.app-shell .stats-grid{gap:14px}
+.app-shell .stat-card{
+  position:relative;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius-card);
+  background:var(--surface);box-shadow:var(--shadow-sm);
+  transition:border-color var(--suan-ui-fast) var(--suan-ui-ease),box-shadow var(--suan-ui-fast) var(--suan-ui-ease)
+}
+.app-shell .stat-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--chart-1)}
+.app-shell .stat-card:nth-child(2)::before{background:var(--chart-2)}
+.app-shell .stat-card:nth-child(3)::before{background:var(--chart-4)}
+.app-shell .stat-card:nth-child(4)::before{background:var(--chart-5)}
+.app-shell .stat-card .stat-icon{width:36px;height:36px;border-radius:11px}
+.app-shell .stat-card .stat-icon .suan-icon{width:21px;height:21px}
+.app-shell .stat-card .stat-icon.warning-icon{background:var(--danger-soft);color:var(--danger)}
+.app-shell .stat-card .stat-top{line-height:1.35}
+.app-shell .stat-card>strong{letter-spacing:-.65px}
+.app-shell .stat-card small{line-height:1.5}
+@media(hover:hover) and (pointer:fine){
+  .app-shell .stat-card:hover,.app-shell .panel:hover{border-color:var(--border-strong);box-shadow:var(--suan-ui-lift-shadow)}
+}
+.app-shell .panel{border-radius:var(--radius-card);transition:border-color var(--suan-ui-fast),box-shadow var(--suan-ui-fast)}
+.app-shell .panel-heading{gap:10px}
+.app-shell .panel-heading h3{letter-spacing:-.25px}
+.app-shell .mini-row{border-color:var(--border);gap:12px}
+.app-shell .mini-row strong{line-height:1.45}
+.app-shell .mini-value{font-variant-numeric:tabular-nums}
+.app-shell .condition-row{gap:10px}
+.app-shell .purchase-summary{position:relative;background-image:linear-gradient(115deg,var(--hero-start),var(--hero-end))}
+.app-shell .purchase-total strong,.app-shell .purchase-metric strong{font-variant-numeric:tabular-nums;letter-spacing:-.55px}
+.app-shell .toolbar{gap:10px;border-radius:var(--radius-card)}
+.app-shell .toolbar .search-box{
+  position:relative;min-height:48px;padding-inline:13px;border-radius:var(--radius-control);
+  background:var(--surface-2);
+  transition:border-color var(--suan-ui-fast),box-shadow var(--suan-ui-fast)
+}
+.app-shell .toolbar .search-box::after{
+  content:"";position:absolute;left:11px;right:11px;bottom:0;height:2px;border-radius:999px;
+  background:var(--primary);transform:scaleX(0);transform-origin:center;
+  transition:transform var(--suan-ui-medium) var(--suan-ui-ease);pointer-events:none
+}
+.app-shell .toolbar .search-box:focus-within::after{transform:scaleX(1)}
+.app-shell .toolbar .search-box .suan-search-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
+.app-shell .toolbar .search-box .suan-search-icon .suan-icon{width:19px;height:19px}
+.app-shell .toolbar .search-box:focus-within .suan-search-icon{color:var(--primary)}
+.app-shell .toolbar .search-box input{min-width:0;font:inherit;color:var(--text)}
+.app-shell .toolbar select{min-height:44px;border:1px solid var(--border);border-radius:var(--radius-control)}
+.app-shell .toolbar select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.app-shell .suan-filter-reset{
+  min-height:44px;flex:none;border:1px solid var(--border-strong);border-radius:999px;
+  background:var(--surface);color:var(--text);font-weight:700;padding:8px 14px;
+  transition:border-color var(--suan-ui-fast),background var(--suan-ui-fast)
+}
+.app-shell .suan-filter-reset:hover{background:var(--primary-soft);color:var(--primary);border-color:var(--primary)}
+.app-shell .result-count{font-variant-numeric:tabular-nums;font-weight:700;color:var(--muted)}
+.app-shell .purchase-view-switch{border:1px solid var(--border);border-radius:12px}
+.app-shell .purchase-view-switch button{min-height:44px}
+.app-shell .purchase-view-switch button.active{box-shadow:var(--shadow-sm)}
+.app-shell .kanban-column{border-radius:var(--radius-card);background:var(--surface-tint)}
+.app-shell .kanban-column>header{border-color:var(--border)}
+.app-shell .kanban-card{
+  border:1px solid var(--border);border-radius:14px;
+  transition:border-color var(--suan-ui-fast),box-shadow var(--suan-ui-fast)
+}
+.app-shell .kanban-card:hover{transform:none}
+@media(hover:hover) and (pointer:fine){
+  .app-shell .kanban-card:hover{border-color:var(--border-strong);box-shadow:var(--suan-ui-lift-shadow)}
+}
+.app-shell .kanban-card:focus-within{border-color:var(--primary)}
+.app-shell .kanban-card.is-dragging{box-shadow:none;transition:none}
+.app-shell .kanban-empty{border-radius:12px}
+.app-shell .inventory-card-meta strong,.app-shell .kanban-card-values strong{font-variant-numeric:tabular-nums}
+.app-shell .table-panel{border-radius:var(--radius-card)}
+.app-shell .table-panel th{letter-spacing:.5px;background:var(--surface-2)}
+.app-shell .table-panel tbody tr{transition:background var(--suan-ui-fast)}
+@media(hover:hover) and (pointer:fine){
+  .app-shell .table-panel tbody tr:hover{background:var(--surface-2)}
+}
+.app-shell .table-panel tbody tr:focus-within{background:var(--primary-soft)}
+.app-shell .table-panel .inline-field{border-radius:9px}
+.app-shell .table-panel .inline-field:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.app-shell .primary-button{
+  background-color:var(--primary);
+  background-image:linear-gradient(110deg,var(--primary),color-mix(in srgb,var(--primary) 91%,var(--accent) 9%));
+  transition:box-shadow var(--suan-ui-fast),border-color var(--suan-ui-fast),background-color var(--suan-ui-fast)
+}
+@media(hover:hover) and (pointer:fine){.app-shell .primary-button:hover{box-shadow:0 5px 13px rgba(35,27,80,.17)}}
+.app-shell .secondary-button{transition:background var(--suan-ui-fast),border-color var(--suan-ui-fast)}
+.modal-backdrop .modal{border-radius:var(--radius-dialog)}
+.modal-backdrop .modal-heading{padding-bottom:14px;border-bottom:1px solid var(--border)}
+.modal-backdrop .modal label{line-height:1.4}
+.modal-backdrop .modal input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),.modal-backdrop .modal select,.modal-backdrop .modal textarea{border-radius:10px}
+.modal-backdrop .modal input:focus-visible,.modal-backdrop .modal select:focus-visible,.modal-backdrop .modal textarea:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+@media(max-width:760px){
+  .app-shell .page-heading{padding-bottom:15px;margin-bottom:18px}
+  .app-shell .stats-grid{gap:10px}
+  .app-shell .stat-card .stat-icon{width:30px;height:30px}
+  .app-shell .stat-card .stat-icon .suan-icon{width:19px;height:19px}
+  .app-shell .toolbar .search-box{min-height:48px}
+  .app-shell .toolbar .suan-filter-reset{grid-column:1/-1;justify-self:start}
+  .app-shell .toolbar .result-count{grid-column:1/-1}
+  .app-shell .table-panel tbody tr:hover{background:var(--surface)}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .view.active{animation:none}
+  .app-shell .stat-card,.app-shell .panel,.app-shell .toolbar .search-box,.app-shell .toolbar .search-box::after,
+  .app-shell .suan-filter-reset,.app-shell .kanban-card,.app-shell .table-panel tbody tr,.app-shell .primary-button,
+  .app-shell .secondary-button{transition:none}
+}
+@media(forced-colors:active){
+  .app-shell .stat-card::before{background:Highlight}
+  .app-shell .toolbar .search-box::after{background:Highlight}
+  .app-shell .suan-filter-reset{border:1px solid ButtonText}
+}
+@media print{
+  .app-shell .view.active{animation:none}
+  .app-shell .stat-card{box-shadow:none}
+}
