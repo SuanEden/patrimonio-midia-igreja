@@ -65,7 +65,7 @@ html[data-theme="dark"] .app-shell{--suan-ui-lift-shadow:0 10px 25px rgba(0,0,0,
 .app-shell .toolbar .search-box .suan-search-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
 .app-shell .toolbar .search-box .suan-search-icon .suan-icon{width:19px;height:19px}
 .app-shell .toolbar .search-box:focus-within .suan-search-icon{color:var(--primary)}
-.app-shell .toolbar .search-box input{min-width:0;font:inherit;color:var(--text)}
+.app-shell .toolbar .search-box input{min-width:0;color:var(--text)}
 .app-shell .toolbar select{min-height:44px;border:1px solid var(--border);border-radius:var(--radius-control)}
 .app-shell .toolbar select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .app-shell .suan-filter-reset{
@@ -138,3 +138,5 @@ html[data-theme="dark"] .app-shell{--suan-ui-lift-shadow:0 10px 25px rgba(0,0,0,
   .app-shell .view.active{animation:none}
   .app-shell .stat-card{box-shadow:none}
 }
+/* MOB-013: fonte de busca no mobile definida pelo módulo mobile do sistema. */
+@media(max-width:760px){.app-shell .toolbar .search-box input{font-size:16px}}

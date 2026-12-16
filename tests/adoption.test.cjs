@@ -1,4 +1,4 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const manifest=JSON.parse(fs.readFileSync("docs/AI_PROJECT_MANIFEST.json","utf8"));
 test("manifesto 1.7 cobre referências e efeitos sem confundir adoção com homologação",()=>{assert.equal(manifest.standard.revision,"1.7");for(let i=1;i<=22;i++)assert.ok(manifest.adoption["REF-"+String(i).padStart(3,"0")]);for(let i=1;i<=24;i++)assert.ok(manifest.adoption["EFFECT-"+String(i).padStart(2,"0")]);for(const k of ["ENG","RELEASE","LEGACY","RESUME","QA","SEC","MOBILE"])assert.equal(manifest.adoption[k].status,"REQUIRED");assert.ok(manifest.exceptions.some(x=>x.requirementId==="SEC-001"));});
-test("versão HTML e JS são iguais",()=>{const html=fs.readFileSync("index.html","utf8"),js=fs.readFileSync("script.js","utf8");assert.ok(html.includes("v1.15.0</button>"));assert.ok(js.includes('APP_VERSION = "1.15.0"'));});
+test("versão HTML e JS são iguais",()=>{const html=fs.readFileSync("index.html","utf8"),js=fs.readFileSync("script.js","utf8");assert.ok(html.includes("v1.16.0</button>"));assert.ok(js.includes('APP_VERSION = "1.16.0"'));});
